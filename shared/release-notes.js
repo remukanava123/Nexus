@@ -1,5 +1,14 @@
 // What's new, shown once after Nexus is updated. Add an entry for each version you release (the key is the version in package.json).
 module.exports = {
+  '1.3.9': {
+    title: 'Deals, Prydwen and Barça',
+    items: [
+      ['🏷️', 'Deals', 'A new page with games that are free to keep on Epic, Steam, GOG and more, the best Steam and GOG sales, and picks for you in your price range (free, under 5 €, 5–10 €, 10–20 €) based on the tags of the games you play most. Nexus checks every few hours and tells you when a new game goes free.'],
+      ['📖', 'Prydwen inside Nexus', 'Tier lists, builds and guides for Star Rail, Zenless, Wuthering Waves and Genshin open right on the Gacha page, without ads.'],
+      ['⚽', 'Barça reminders', 'A heads-up before Barça kick off, and news when Madrid or Atlético kick off, concede or finish. Settings → Barça.'],
+      ['🎬', 'Clean trailers', 'Hover trailers on the Gacha page now show only the video, with no YouTube buttons or text.'],
+    ],
+  },
   '1.3.8': {
     title: 'A wallpaper from your games',
     items: [
