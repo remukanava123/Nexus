@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['library:updated', 'focus-search', 'state:update', 'navigate', 'launch:done', 'launch:phase', 'launch:update', 'barca:updated', 'matches:updated', 'news:updated', 'update:available', 'update:progress', 'clips:progress'];
+const EVENTS = ['library:updated', 'focus-search', 'state:update', 'navigate', 'launch:done', 'launch:phase', 'launch:update', 'barca:updated', 'matches:updated', 'news:updated', 'update:available', 'update:progress', 'clips:progress', 'prydwen:nav'];
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
@@ -15,6 +15,13 @@ contextBridge.exposeInMainWorld('api', {
   shellDisable: () => ipcRenderer.invoke('shell:disable'),
   windowsDesktop: () => ipcRenderer.invoke('shell:desktop'),
   getBarca: (force) => ipcRenderer.invoke('barca:get', force),
+  getDeals: (force) => ipcRenderer.invoke('deals:get', force),
+  getPicks: (played, band) => ipcRenderer.invoke('deals:picks', played, band),
+  prydwen: {
+    show: (rect, url) => ipcRenderer.invoke('prydwen:show', rect, url),
+    hide: () => ipcRenderer.invoke('prydwen:hide'),
+    go: (what) => ipcRenderer.invoke('prydwen:go', what),
+  },
   getNews: (force) => ipcRenderer.invoke('news:get', force),
   clipsList: (force) => ipcRenderer.invoke('clips:list', force),
   clipOpen: (p) => ipcRenderer.invoke('clips:open', p),

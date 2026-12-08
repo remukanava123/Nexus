@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
   cardMeta: 'hours', coverShape: 'portrait', hoverEffect: 'lift', cardGap: 18, fontFamily: 'segoe',
   showFavStar: true, showRunningBadge: true,
   // Sidebar
-  layout: 'new', wallpaper: true, wallHover: true, wallTint: true, wallAsked: false, sidebarStyle: 'full', sidebarColors: true, navApps: true, navWeb: true, navFavorites: true, navStats: true, navBarca: true, navNews: true, navClips: true, clipsFolder: '',
+  layout: 'new', wallpaper: true, wallHover: true, wallTint: true, wallAsked: false, sidebarStyle: 'full', sidebarColors: true, navApps: true, navWeb: true, navFavorites: true, navStats: true, navBarca: true, navNews: true, navClips: true, navDeals: true, clipsFolder: '',
   // Home page sections
   greeting: true, homeHero: true, homeGameOfDay: true, homeRecent: true, homeFavorites: true, homeMostPlayed: true,
   homeBacklog: true, homeGacha: true, homeGames: true, homeApps: true, homeWeb: true, rowCount: 12,
@@ -42,6 +42,10 @@ const DEFAULT_SETTINGS = {
   hoursMode: 'total', hoursFormat: 'short', weekStart: 'monday',
   // Gacha helper
   region: 'europe', showGachaNav: 'auto', notifyStamina: true, notifyReset: true,
+  // Barça alerts
+  barcaKickoff: true, barcaKickoffMins: 30, barcaRivals: true,
+  // Deals
+  dealsNotify: true, dealsBand: 'u10',
 };
 
 const DATA_VERSION = 3;

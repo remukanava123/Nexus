@@ -461,10 +461,11 @@ function highlight() {
   if (el) { el.classList.add('selected'); el.scrollIntoView({ block: 'nearest' }); }
 }
 
-const VIEWS = { home: renderHome, games: renderGames, apps: renderApps, web: renderWeb, favorites: renderFavorites, stats: renderStats, barca: renderBarca, news: renderNews, clips: renderClips, gacha: renderGacha, overwatch: renderOverwatch, settings: renderSettings };
+const VIEWS = { home: renderHome, games: renderGames, apps: renderApps, web: renderWeb, favorites: renderFavorites, stats: renderStats, barca: renderBarca, news: renderNews, deals: renderDeals, clips: renderClips, gacha: renderGacha, prydwen: renderPrydwen, overwatch: renderOverwatch, settings: renderSettings };
 
 function render() {
-  $$('.sidebar button[data-view]').forEach((b) => b.classList.toggle('active', !query && b.dataset.view === view));
+  $$('.sidebar button[data-view]').forEach((b) => b.classList.toggle('active', !query && b.dataset.view === (view === 'prydwen' ? 'gacha' : view)));
+  if (view !== 'prydwen' || query.trim()) prydwenHide(); // the Prydwen view is drawn over the page, so it must go when the page changes
   ['game', 'app', 'web'].forEach((t) => { $(`[data-count="${t}"]`).textContent = ofType(t).length || ''; });
   const scroll = content.scrollTop;
   if (query.trim()) renderSearch();
@@ -485,7 +486,7 @@ function updateNav() {
   if (!owShow && view === 'overwatch') view = 'home';
   $('#desktopBtn').hidden = !prefs.shell; // only when Nexus is standing in for the Windows desktop
   // Sidebar entries you switched off (Settings → Sidebar)
-  for (const [v, key] of [['apps', 'navApps'], ['web', 'navWeb'], ['favorites', 'navFavorites'], ['stats', 'navStats'], ['barca', 'navBarca'], ['news', 'navNews'], ['clips', 'navClips']]) {
+  for (const [v, key] of [['apps', 'navApps'], ['web', 'navWeb'], ['favorites', 'navFavorites'], ['stats', 'navStats'], ['barca', 'navBarca'], ['news', 'navNews'], ['deals', 'navDeals'], ['clips', 'navClips']]) {
     const off = prefs.settings[key] === false;
     $(`.sidebar [data-view="${v}"]`).hidden = off;
     if (off && view === v) view = 'home';
@@ -1380,6 +1381,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('.sidebar butto
   initOverwatchUi();  initTags();
   initBarca();
   initNews();
+  initDeals();
   initClips();
   initSettingsUi();
   initPicker();

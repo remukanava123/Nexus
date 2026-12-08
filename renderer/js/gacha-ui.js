@@ -428,7 +428,9 @@ function infoHtml(key, def, region, now) {
   const full = Math.round((def.stamina.max * per) / 60 * 10) / 10;
   const search = (q) => `https://www.google.com/search?q=${encodeURIComponent(`${def.name} ${q}`)}`;
   const links = [...info.links, ...(info.codes ? [['Redeem codes', search('redeem codes')]] : [])];
-  const looks = [['Tier list', 'tier list'], ['Best builds', 'best builds'], ['Interactive map', 'interactive map'], ['Next version release date', 'next version release date'], ['Event guides', 'events guide']];
+  // Tier list and builds open Prydwen inside Nexus; the rest are Google searches
+  const pry = PRY_BASE[key] ? [['Tier list', '/tier-list'], ['Characters and builds', '/characters'], ['Guides', '/guides']].map(([l, p]) => `<button class="gx-link" data-gurl="${pryHome(key)}${p}" title="Prydwen.gg, inside Nexus">${l}</button>`).join('') : '';
+  const looks = [...(pry ? [] : [['Tier list', 'tier list'], ['Best builds', 'best builds']]), ['Interactive map', 'interactive map'], ['Next version release date', 'next version release date'], ['Event guides', 'events guide']];
   return `
     <h3 class="gx-h">Good to know</h3>
     <div class="gx-info">
@@ -444,7 +446,7 @@ function infoHtml(key, def, region, now) {
       <div class="gx-card wide"><h4>How the pity works</h4><ul class="gx-list">${info.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><p class="gx-fine">${esc(info.cadence)}</p></div>
     </div>
     <h3 class="gx-h">Look it up</h3>
-    <div class="gx-links">${links.map(([l, u]) => `<button class="gx-link" data-gurl="${esc(u)}">${esc(l)} <i>↗</i></button>`).join('')}
+    <div class="gx-links">${pry}${links.map(([l, u]) => `<button class="gx-link" data-gurl="${esc(u)}">${esc(l)} <i>↗</i></button>`).join('')}
       ${looks.map(([l, q]) => `<button class="gx-link search" data-gurl="${esc(search(q))}" title="Searches Google">${esc(l)} <i>⌕</i></button>`).join('')}</div>`;
 }
 
@@ -504,7 +506,7 @@ function renderGacha() {
   content.innerHTML = `
     ${gxBgHtml(key, def, d, entered)}
     <div class="gx-top"><h1 class="page-title">Gacha helper</h1>
-      <div class="gx-top-side"><span class="gx-upd">${updated}</span><button class="mini-btn" data-gop="refreshBanners"${gachaRefreshing ? ' disabled' : ''}>${gachaRefreshing ? 'Refreshing…' : '↻ Refresh'}</button>Server ${regionSelect}</div></div>
+      <div class="gx-top-side">${PRY_BASE[key] ? `<button class="mini-btn accent" data-gurl="${pryHome(key)}" title="Tier lists, builds and guides from Prydwen.gg, inside Nexus">Prydwen guides</button>` : ''}<span class="gx-upd">${updated}</span><button class="mini-btn" data-gop="refreshBanners"${gachaRefreshing ? ' disabled' : ''}>${gachaRefreshing ? 'Refreshing…' : '↻ Refresh'}</button>Server ${regionSelect}</div></div>
     <div class="gx-tabs">${tabs}</div>
     <section class="gx" data-gkey="${key}" style="--gc:${def.color}">
       <header class="gx-hero">
@@ -538,6 +540,71 @@ function renderGacha() {
   tickLive();
 }
 
+// ----- Prydwen inside Nexus -----
+// Prydwen can't be framed, so the main process lays a real browser view over .pry-box. This page draws the toolbar,
+// says where the box is, and hides the view whenever another page (or a search) is showing.
+const PRY_BASE = { hsr: 'star-rail', zzz: 'zenless', wuwa: 'wuthering-waves', genshin: 'genshin-impact' };
+const PRY_SHORT = { hsr: 'Star Rail', zzz: 'ZZZ', wuwa: 'Wuthering Waves', genshin: 'Genshin' }; // so the toolbar fits on one line
+const PRY_PAGES = [['Home', ''], ['Tier list', '/tier-list'], ['Characters', '/characters'], ['Guides', '/guides']];
+const pryHome = (key) => `https://www.prydwen.gg/${PRY_BASE[key] || PRY_BASE.hsr}`;
+const isPryUrl = (u) => /^https:\/\/www\.prydwen\.gg\//i.test(u);
+let pryPending = '', pryShown = false, pryNav = { url: '', back: false, fwd: false, loading: false };
+
+function openPrydwen(url) {
+  pryPending = url;
+  if (view === 'prydwen') pryPlace(); else setView('prydwen');
+}
+
+function prydwenHide() {
+  if (!pryShown) return;
+  pryShown = false;
+  window.api.prydwen.hide();
+}
+
+function pryPlace() {
+  const box = content.querySelector('.pry-box');
+  if (!box || view !== 'prydwen' || query.trim()) return prydwenHide();
+  box.style.height = `${Math.max(240, innerHeight - box.getBoundingClientRect().top - 16)}px`; // fill the window, no page scroll
+  const r = box.getBoundingClientRect();
+  pryShown = true;
+  window.api.prydwen.show({ x: r.left, y: r.top, width: r.width, height: r.height }, pryPending || (pryNav.url ? '' : pryHome(gachaSel)));
+  pryPending = '';
+}
+
+// The toolbar follows the view: active game and page, back/forward, loading
+function pryPaintBar() {
+  const bar = content.querySelector('.pry-bar');
+  if (!bar) return;
+  const game = pryGameOf(pryNav.url), page = pryPageOf(pryNav.url);
+  const home = pryNav.url.replace(/[?#].*$/, '').replace(/\/$/, '') === pryHome(game);
+  for (const b of bar.querySelectorAll('[data-pry-game]')) b.classList.toggle('active', b.dataset.pryGame === game);
+  for (const b of bar.querySelectorAll('[data-pry-page]')) b.classList.toggle('active', b.dataset.pryPage ? b.dataset.pryPage === page : home);
+  bar.querySelector('[data-pry="back"]').disabled = !pryNav.back;
+  bar.querySelector('[data-pry="fwd"]').disabled = !pryNav.fwd;
+  bar.classList.toggle('loading', pryNav.loading);
+}
+
+function renderPrydwen() {
+  if (!content.querySelector('.pry-box')) { // re-renders (playtime ticks and so on) keep the viewer as it is
+    const games = gachaAllGames().filter((g) => PRY_BASE[g.key]);
+    content.innerHTML = `<div class="pry"><div class="pry-bar">
+      <button class="mini-btn" data-pry="back" title="Back">←</button><button class="mini-btn" data-pry="fwd" title="Forward">→</button><button class="mini-btn" data-pry="reload" title="Reload">↻</button>
+      <span class="pry-group">${(games.length ? games : Object.keys(PRY_BASE).map((key) => ({ key, def: Gacha.GAMES[key] }))).map((g) => `<button class="gx-link" data-pry-game="${g.key}" style="--gc:${g.def.color}" title="${esc(g.def.name)}">${PRY_SHORT[g.key]}</button>`).join('')}</span>
+      <span class="pry-group">${PRY_PAGES.map(([l, p]) => `<button class="gx-link" data-pry-page="${p}">${l}</button>`).join('')}</span>
+      <span class="pry-side"><button class="gx-link" data-pry="external" title="Open this page in your browser">Browser <i>↗</i></button><button class="mini-btn" data-pry="close">✕ Close</button></span>
+    </div><div class="pry-box"><span>Loading Prydwen…</span></div></div>`;
+    pryPaintBar();
+  }
+  requestAnimationFrame(pryPlace); // after setView has reset the scroll position
+}
+
+function pryGameOf(url) { return Object.keys(PRY_BASE).find((k) => url.includes(`/${PRY_BASE[k]}`)) || gachaSel; }
+// Which toolbar page the address is on ('/tier-list', ...), or '' for anything else
+function pryPageOf(url) { const u = url.replace(/[?#].*$/, '').replace(/\/$/, ''); return (PRY_PAGES.find(([, p]) => p && u.endsWith(p)) || ['', ''])[1]; }
+
+window.api.on('prydwen:nav', (n) => { pryNav = n; pryPaintBar(); });
+window.addEventListener('resize', () => { if (pryShown) pryPlace(); });
+
 async function gachaOp(key, op, payload) {
   prefs = await window.api.gacha(key, op, payload);
   render();
@@ -557,6 +624,7 @@ function initGachaUi() {
   modalBody.addEventListener('click', (e) => {
     if (!e.target.closest('.gx-pop')) return;
     const url = e.target.closest('[data-gurl]');
+    if (url && isPryUrl(url.dataset.gurl)) { closeModal(); return openPrydwen(url.dataset.gurl); } // the character's page, inside Nexus
     if (url) return window.api.openExternal(url.dataset.gurl);
     if (e.target.closest('[data-gpop-close]')) closeModal();
   });
@@ -624,7 +692,13 @@ function initGachaUi() {
     const play = t.closest('[data-gplay]');
     if (play) return launch(play.dataset.gplay);
     const url = t.closest('[data-gurl]');
-    if (url) return window.api.openExternal(url.dataset.gurl);
+    if (url) return isPryUrl(url.dataset.gurl) ? openPrydwen(url.dataset.gurl) : window.api.openExternal(url.dataset.gurl);
+    const pb = t.closest('[data-pry]');
+    if (pb) { const a = pb.dataset.pry; return a === 'close' ? setView('gacha') : window.api.prydwen.go(a); }
+    const pg = t.closest('[data-pry-game]');
+    if (pg) return openPrydwen(pryHome(pg.dataset.pryGame) + pryPageOf(pryNav.url)); // the same page for the other game
+    const pp = t.closest('[data-pry-page]');
+    if (pp) return openPrydwen(pryHome(pryGameOf(pryNav.url)) + pp.dataset.pryPage);
     const ch = t.closest('[data-gchar]');
     if (ch) { const gk = ch.closest('[data-gkey]'); if (gk) return gxOpenChar(gk.dataset.gkey, ch.dataset.gchar); }
     const tab = t.closest('.gx-tab[data-gsel]');

@@ -113,6 +113,10 @@ function init() {
   setInterval(refreshNews, 30 * 60000);
   setInterval(checkAlerts, 30000);
   setTimeout(checkAlerts, 5000);
+  setInterval(checkFootball, 60000);
+  setTimeout(refreshDeals, 60000);
+  setInterval(refreshDeals, 3 * 3600000);
+  setTimeout(checkFootball, 8000);
   setTimeout(() => checkRelease(false), 45000);
   refreshOwCatalog();
   setInterval(refreshOwCatalog, 24 * 3600000);
@@ -177,6 +181,15 @@ function createWindow(startHidden) {
   if (s.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(zoomFor(store.data.settings.uiScale)));
+  // The Gacha page's hover trailers are YouTube embeds, and YouTube draws its title, channel and logo over them even with
+  // controls off. The page can't style another site's frame, but the main process can: everything except the <video> is
+  // made invisible (by visibility, which a child can turn back on, so it holds whatever YouTube renames its overlays to),
+  // and the video fills the frame, so a trailer wider than 16:9 has no black bands.
+  win.webContents.on('frame-created', (_e, { frame }) => {
+    if (frame) frame.on('dom-ready', () => {
+      if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(frame.url)) frame.executeJavaScript(`document.documentElement.appendChild(Object.assign(document.createElement('style'), { textContent: '* { visibility: hidden !important; } video { visibility: visible !important; position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: cover !important; }' }))`).catch(() => {});
+    });
+  });
   // Big-screen-on-startup means the user wants to see it, so the --hidden autostart flag doesn't apply
   win.once('ready-to-show', () => {
     const wantsVisible = shellActive || !startHidden || s.startBigScreen || s.startFullscreen;
@@ -679,6 +692,30 @@ app.on('window-all-closed', (e) => e.preventDefault());
 
 const sendState = () => { if (win && !win.isDestroyed()) win.webContents.send('state:update', store.public()); };
 
+// ---------- Prydwen inside Nexus ----------
+// Prydwen.gg refuses to be framed and sits behind Cloudflare, so the Gacha page's guide viewer is a real browser view laid
+// over the page (the page only says where). Its own session keeps Prydwen's cookies apart from Nexus's.
+let pry = null;
+const PRY_HOST = /^https:\/\/([a-z0-9-]+\.)*prydwen\.gg\//i;
+function pryView() {
+  if (pry && !pry.webContents.isDestroyed()) return pry;
+  const { WebContentsView } = require('electron');
+  pry = new WebContentsView({ webPreferences: { partition: 'persist:prydwen', sandbox: true, contextIsolation: true } });
+  // Only Prydwen, Cloudflare's check and YouTube (guides embed videos) may load in here: that drops Prydwen's ad stack.
+  // shortcut: an allow-list, so if Prydwen moves its pictures to a new host they go blank; add the host here.
+  const PRY_OK = /^(https:\/\/([a-z0-9-]+\.)*(prydwen\.gg|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)\/|https:\/\/(challenges\.cloudflare\.com|raw\.githubusercontent\.com)\/|data:|blob:)/i;
+  pry.webContents.session.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !PRY_OK.test(d.url) }));
+  pry.setBackgroundColor('#0b0d12');
+  const wc = pry.webContents;
+  // Prydwen's own links stay in here; anything else (YouTube guides, Discord, ads) opens in the real browser
+  const outside = (url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); };
+  wc.setWindowOpenHandler(({ url }) => { if (PRY_HOST.test(url)) wc.loadURL(url).catch(() => {}); else outside(url); return { action: 'deny' }; });
+  wc.on('will-navigate', (e, url) => { url = e.url || url; if (!PRY_HOST.test(url)) { e.preventDefault(); outside(url); } });
+  const tell = () => { if (win && !win.isDestroyed() && !wc.isDestroyed()) win.webContents.send('prydwen:nav', { url: wc.getURL(), back: wc.navigationHistory.canGoBack(), fwd: wc.navigationHistory.canGoForward(), loading: wc.isLoading() }); };
+  for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(ev, tell);
+  return pry;
+}
+
 // ---------- Notifications ----------
 function notifyUser(title, body, view) {
   if (!Notification.isSupported()) return;
@@ -806,6 +843,77 @@ function checkAlerts() {
   }
   if (resets.length && s.notifyReset) notifyUser('Daily reset', `${resets.join(', ')}: the daily reset has happened.`, 'gacha');
   if (changed) store.save();
+}
+
+// Barça: a heads-up before kick-off and nothing during the game (no score spoilers), plus live news from the title rivals' games.
+const RIVALS = { 86: 'Madrid', 1068: 'Atlético' }; // ESPN team ids
+let scoreboardAt = 0; // next time the live scoreboards are worth fetching
+async function checkFootball() {
+  if (!store) return;
+  const s = store.data.settings;
+  const now = Date.now();
+  const seen = (store.data.notified.football = store.data.notified.football || {});
+  const save = () => store.save();
+  const isBarca = (m) => m.home.id === feeds.BARCA_ID || m.away.id === feeds.BARCA_ID;
+  if (s.barcaKickoff) {
+    const data = feeds.cachedBarca();
+    // Fixtures barely move, so a list a few hours old is fine (opening the Barça tab refreshes it as well)
+    if (!data || now - data.updated > 3 * 3600000) feeds.getBarca(false).catch(() => {});
+    for (const m of (data && data.matches) || []) {
+      const lead = m.date - now;
+      if (m.state !== 'pre' || lead <= 0 || lead > s.barcaKickoffMins * 60000 || seen[`k${m.id}`]) continue;
+      seen[`k${m.id}`] = { t: now };
+      const home = m.home.id === feeds.BARCA_ID;
+      const time = new Date(m.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      notifyUser(`Barça vs ${(home ? m.away : m.home).name} at ${time}`, [m.comp, home ? 'at home' : 'away', m.tv.length ? `on ${m.tv.join(', ')}` : ''].filter(Boolean).join(' · '), 'barca');
+      save();
+    }
+  }
+  if (s.barcaRivals && now >= scoreboardAt) {
+    scoreboardAt = now + 10 * 60000;
+    let games = [];
+    try { games = await feeds.getScoreboards(); } catch { return; }
+    for (const m of games) {
+      const rivals = [m.home, m.away].filter((t) => RIVALS[t.id]);
+      if (!rivals.length || isBarca(m)) continue; // a Clásico is a Barça game: no live updates
+      if (m.state === 'in' || (m.state === 'pre' && m.date - now < 15 * 60000)) scoreboardAt = Math.min(scoreboardAt, now + 60000);
+      const h = Number(m.home.score) || 0, a = Number(m.away.score) || 0;
+      const was = seen[`r${m.id}`];
+      seen[`r${m.id}`] = { t: now, state: m.state, h, a };
+      if (!was || was.state !== m.state || was.h !== h || was.a !== a) save();
+      const line = `${m.home.name} ${h}–${a} ${m.away.name}`;
+      if (m.state === 'in' && (!was || was.state === 'pre')) {
+        notifyUser(`${rivals.map((t) => RIVALS[t.id]).join(' and ')} are playing`, `${line} · ${m.clock || 'kick-off'} · ${m.comp}`);
+      } else if (m.state === 'in' && was && was.state === 'in') {
+        for (const t of rivals) {
+          const conceded = t === m.home ? a - was.a : h - was.h;
+          if (conceded > 0) notifyUser(`${RIVALS[t.id]} have just conceded!`, `${line} · ${m.clock}`);
+        }
+      } else if (m.state === 'post' && was && was.state === 'in') {
+        for (const t of rivals) {
+          const [mine, theirs] = t === m.home ? [h, a] : [a, h];
+          notifyUser(mine < theirs ? `${RIVALS[t.id]} lost!` : mine === theirs ? `${RIVALS[t.id]} drew` : `${RIVALS[t.id]} won`, `Full time: ${line}`);
+        }
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(seen)) if (now - v.t > 3 * 86400000) delete seen[k]; // old matches
+}
+
+// Deals refresh every few hours; a game that newly became free to keep gets one notification
+async function refreshDeals() {
+  let d;
+  try { d = await feeds.getDeals(false); } catch { return; }
+  const n = store.data.notified;
+  const first = !n.freeGames; // the first check only remembers what is already free
+  const seen = (n.freeGames = n.freeGames || {});
+  const fresh = d.free.filter((g) => !seen[g.id]);
+  for (const g of fresh) seen[g.id] = Date.now();
+  for (const [k, t] of Object.entries(seen)) if (Date.now() - t > 60 * 86400000) delete seen[k];
+  if (fresh.length) store.save();
+  if (first || !fresh.length || !store.data.settings.dealsNotify) return;
+  notifyUser(fresh.length === 1 ? `Free to keep: ${fresh[0].title}` : `${fresh.length} games are free to keep`,
+    fresh.length === 1 ? `On ${fresh[0].store}${fresh[0].ends ? ` until ${new Date(fresh[0].ends).toLocaleDateString()}` : ''}` : fresh.map((g) => g.title).join(', '), 'deals');
 }
 
 // ---------- Library ----------
@@ -1463,6 +1571,34 @@ function registerIpc() {
 
   // ----- Tags -----
   // handled in pref:set (kind 'tags')
+
+  // ----- Prydwen viewer (the page sends its box in CSS pixels; the view is placed in window pixels) -----
+  ipcMain.handle('prydwen:show', (_e, rect, url) => {
+    const v = pryView(), z = win.webContents.getZoomFactor();
+    if (!win.contentView.children.includes(v)) win.contentView.addChildView(v);
+    v.setBounds({ x: Math.round(rect.x * z), y: Math.round(rect.y * z), width: Math.round(rect.width * z), height: Math.round(rect.height * z) });
+    if (typeof url === 'string' && PRY_HOST.test(url) && url !== v.webContents.getURL()) v.webContents.loadURL(url).catch(() => {});
+  });
+  ipcMain.handle('prydwen:hide', () => { if (pry && win.contentView.children.includes(pry)) win.contentView.removeChildView(pry); });
+  ipcMain.handle('prydwen:go', (_e, what) => {
+    const wc = pry && !pry.webContents.isDestroyed() ? pry.webContents : null;
+    if (!wc) return;
+    if (what === 'back') wc.navigationHistory.goBack();
+    else if (what === 'fwd') wc.navigationHistory.goForward();
+    else if (what === 'reload') wc.reload();
+    else if (what === 'external' && PRY_HOST.test(wc.getURL())) shell.openExternal(wc.getURL());
+  });
+
+  // ----- Deals -----
+  ipcMain.handle('deals:get', async (_e, force) => {
+    try { return await feeds.getDeals(!!force); } catch { return feeds.cachedDeals(); }
+  });
+  // played: [{ id, name, secs }] from the page, which knows the real hours. The library decides what you already own.
+  ipcMain.handle('deals:picks', async (_e, played, band) => {
+    const games = items.filter((i) => i.type === 'game');
+    const owned = { appids: new Set(games.filter((i) => /^steam:\d+$/.test(i.id)).map((i) => i.id.slice(6))), names: new Set(games.map((i) => feeds.normName(i.name))) };
+    try { return await feeds.getPicks(Array.isArray(played) ? played.slice(0, 12) : [], String(band), owned); } catch { return null; }
+  });
 
   // ----- Barça + news -----
   ipcMain.handle('barca:get', async (_e, force) => {

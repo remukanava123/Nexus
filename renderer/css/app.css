@@ -1504,6 +1504,22 @@ body:has(.cp:not([hidden])) .toast { z-index: 96; bottom: 110px; }
 .gx-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .gx-link { padding: 8px 15px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 13px; font-weight: 500; transition: background .15s, border-color .15s; }
 .gx-link:hover { background: color-mix(in srgb, var(--gc) 16%, var(--surface-2)); border-color: color-mix(in srgb, var(--gc) 55%, transparent); }
+/* Deals page (cards are the Barça news cards, .n-card) */
+.deal-sec { margin: 30px 0 4px; }
+.deal-off { position: absolute; right: 10px; top: 10px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; background: #3ba55d; }
+.deal-price { display: flex; align-items: baseline; gap: 8px; }
+.deal-price strong { font-size: 16px; }
+.deal-price s { color: var(--muted); font-size: 12.5px; }
+/* Prydwen viewer: a toolbar, then the box the main process lays the Prydwen page over */
+.pry { --gc: var(--accent); display: flex; flex-direction: column; gap: 12px; }
+.pry-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pry-bar .gx-link { padding: 6px 12px; }
+.pry-bar .gx-link.active { background: color-mix(in srgb, var(--gc) 28%, var(--surface-2)); border-color: var(--gc); }
+.pry-bar .mini-btn:disabled { opacity: .35; }
+.pry-bar.loading [data-pry="reload"] { opacity: .5; }
+.pry-group { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 10px; border-left: 1px solid var(--border); }
+.pry-side { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pry-box { display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: #0b0d12; color: var(--muted); font-size: 13px; overflow: hidden; }
 .gx-link i { font-style: normal; opacity: .6; margin-left: 4px; }
 .gx-link.search { border-style: dashed; }
 

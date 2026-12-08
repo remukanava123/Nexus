@@ -35,6 +35,7 @@ const SETTINGS_SCHEMA = [
     { key: 'navFavorites', label: 'Show Favourites', type: 'toggle' },
     { key: 'navStats', label: 'Show Stats', type: 'toggle' },
     { key: 'navNews', label: 'Show News', type: 'toggle' },
+    { key: 'navDeals', label: 'Show Deals', type: 'toggle' },
     { key: 'navClips', label: 'Show Clips', type: 'toggle' },    { key: 'navBarca', label: 'Show Barça', type: 'toggle' },
   ] },
   { id: 'home', title: 'Home page', icon: '🏠', rows: [
@@ -59,6 +60,7 @@ const SETTINGS_SCHEMA = [
     { key: 'rescanOnShow', label: 'Look for new games when opened', desc: 'Rescans if it has been a while', type: 'toggle' },
     { key: 'searchApps', label: 'Search finds apps', type: 'toggle' },
     { key: 'searchWeb', label: 'Search finds websites', type: 'toggle' },
+    { key: 'dealsNotify', label: 'Tell me about free games', desc: 'A notification when a game becomes free to keep on Steam, Epic, GOG and other big stores (checked every few hours)', type: 'toggle' },
   ] },
   { id: 'window', title: 'Window & launching', icon: '🪟', rows: [
     { key: 'hideOnLaunch', label: 'Step behind apps and sites you launch', desc: 'Nexus fades out, lets the app come to the front, and waits right behind it. It never closes itself. Games always get the launch cover', type: 'toggle' },
@@ -141,6 +143,11 @@ const SETTINGS_SCHEMA = [
     { key: 'notifyStamina', label: 'Notify when stamina is full', type: 'toggle' },
     { key: 'notifyReset', label: 'Notify at daily reset', type: 'toggle' },
   ] },
+  { id: 'barca', title: 'Barça', icon: '⚽', rows: [
+    { key: 'barcaKickoff', label: 'Remind me before Barça play', desc: 'One notification before kick-off. Nothing during the game, so no score spoilers', type: 'toggle' },
+    { key: 'barcaKickoffMins', label: 'How long before', type: 'range', min: 5, max: 120, step: 5, unit: ' min', when: (s) => s.barcaKickoff },
+    { key: 'barcaRivals', label: 'Rival updates', desc: 'When Real Madrid or Atlético kick off, concede, and how their game ends. Never during a Clásico or other Barça game', type: 'toggle' },
+  ] },
   { id: 'data', title: 'Data & maintenance', icon: '🧰', rows: [
     { key: 'lowResource', label: 'Low resource mode', desc: 'Turns off graphics acceleration to free some memory. The interface may feel a little less smooth. Takes effect after restarting Nexus; the animation and blur switches under Appearance save even more', type: 'toggle' },
     { key: 'checkUpdates', label: 'Tell me when a new version is out', desc: 'Checks GitHub now and then. Nothing is downloaded until you open the release page', type: 'toggle' },
@@ -174,14 +181,14 @@ if (window.api.platform === 'linux') {
 // Rows for fine-tuning. Everything else is on the Basic tab; the Home page and Desktop sections are advanced as a whole.
 const ADVANCED_ROWS = new Set(['gachaBuilds', 'radius', 'uiScale', 'density', 'bgStyle', 'wallpaper', 'wallHover', 'wallTint', 'bgStrength', 'blur', 'showBadges', 'showTitles',
   'coverShape', 'hoverEffect', 'cardGap', 'showFavStar', 'showRunningBadge',
-  'sidebarColors', 'navApps', 'navWeb', 'navFavorites', 'navStats', 'navNews', 'navClips', 'navBarca', 'clipsFolder',
+  'sidebarColors', 'navApps', 'navWeb', 'navFavorites', 'navStats', 'navNews', 'navDeals', 'navClips', 'navBarca', 'clipsFolder',
   'groupByLauncher', 'rescanOnShow', 'searchApps', 'searchWeb', 'coverTips', 'coverArt', 'hoursFormat', 'weekStart', 'toastCorner', 'toastSeconds',
   'hideOnLaunch', 'alwaysOnTop', 'startFullscreen', 'startBigScreen', 'launchConfetti', 'gameMode', 'returnFullscreen', 'autoUpdate', 'launchMinWidth', 'launchExtraWait',
   'overlayBars', 'overlayStats', 'editOverlay', 'overlayGames', 'overlayOpacity', 'resetToday', 'owAutoTrack',
   'ambientHum', 'launchFade', 'bootAnimation', 'hoverVolume',
   'entranceAnim', 'navIconAnim', 'hoverSpotlight', 'clickRipple', 'coverShadows',
   'breakMinutes', 'previewBadge',
-  'showGachaNav', 'notifyStamina', 'notifyReset',
+  'showGachaNav', 'notifyStamina', 'notifyReset', 'barcaKickoffMins',
   'lowResource', 'unhide', 'import', 'clearCache', 'resetPlaytime', 'resetSettings', 'openFolder', 'welcome', 'whatsNew']);
 for (const sec of SETTINGS_SCHEMA) {
   for (const r of sec.rows) {

@@ -206,6 +206,156 @@ async function getBarca(force) {
   return barcaInflight;
 }
 
+// Today's live scoreboards for Barça's competitions, for the rival alerts. Not cached: it is only polled while it matters.
+async function getScoreboards() {
+  const lists = await Promise.allSettled(COMPETITIONS.map(async (comp) => ((await getJson(`${ESPN}/site/v2/sports/soccer/${comp.slug}/scoreboard`)).events || []).map((e) => normEvent(e, comp))));
+  return lists.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).filter((m) => m && m.home && m.away);
+}
+
+// ---------- Deals ----------
+// Free-to-keep games (GamerPower follows Epic, Steam, GOG and the rest), Steam's and GOG's current sales, and games
+// picked for you: Steam searches on the tags of the games you play most.
+const CC = 'fi'; // shortcut: prices are for Finland (euros), where the user is; make it a setting if that ever changes
+const STEAM = 'https://store.steampowered.com';
+const euros = (cents) => new Intl.NumberFormat('fi-FI', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+const steamImg = (id) => `https://cdn.akamai.steamstatic.com/steam/apps/${id}/header.jpg`;
+const DEALS_TTL = 3 * 3600000;
+const MAJOR = /steam|epic|gog|ubisoft|ea app|origin|battle\.net|prime|xbox/i; // GamerPower also lists many small DRM-free key sites
+
+async function freeGames() {
+  const list = await getJson('https://www.gamerpower.com/api/giveaways?type=game&platform=pc&sort-by=popularity');
+  return list.filter((g) => MAJOR.test(g.platforms)).map((g) => ({
+    id: `gp${g.id}`, title: g.title.replace(/\s*\((?:[^)]*)\)\s*Giveaway$|\s+Giveaway$/i, ''), url: g.open_giveaway_url, image: g.thumbnail || g.image,
+    store: g.platforms.split(', ').filter((p) => p !== 'PC').join(' · '), worth: g.worth !== 'N/A' ? g.worth : '',
+    ends: g.end_date && g.end_date !== 'N/A' ? Date.parse(g.end_date.replace(' ', 'T')) || 0 : 0,
+  }));
+}
+
+async function steamSales() {
+  const j = await getJson(`${STEAM}/api/featuredcategories?cc=${CC}&l=english`);
+  return ((j.specials && j.specials.items) || []).filter((x) => x.discounted).map((x) => ({
+    id: `s${x.id}`, title: x.name, url: `${STEAM}/app/${x.id}`, image: x.header_image || steamImg(x.id), store: 'Steam',
+    price: euros(x.final_price), was: euros(x.original_price), discount: x.discount_percent, ends: (x.discount_expiration || 0) * 1000,
+  }));
+}
+
+async function gogSales() {
+  const j = await getJson(`https://catalog.gog.com/v1/catalog?limit=12&order=desc:trending&discounted=eq:true&countryCode=FI&currencyCode=EUR&locale=en-US`);
+  return (j.products || []).map((p) => ({
+    id: `g${p.id}`, title: p.title, url: p.storeLink, image: p.coverHorizontal, store: 'GOG',
+    price: p.price && p.price.final, was: p.price && p.price.base, discount: p.price ? Math.abs(parseInt(p.price.discount, 10)) || 0 : 0, ends: 0,
+  }));
+}
+
+const cachedDeals = () => (cache.deals ? cache.deals.data : null);
+
+async function getDeals(force) {
+  const c = cache.deals;
+  if (c && !force && Date.now() - c.t < DEALS_TTL) return c.data;
+  const [free, steam, gog] = await Promise.allSettled([freeGames(), steamSales(), gogSales()]);
+  const prev = (c && c.data) || {};
+  const keep = (r, k) => (r.status === 'fulfilled' && r.value.length ? r.value : prev[k] || []); // one source down keeps its last list
+  const data = { updated: Date.now(), free: keep(free, 'free'), steam: keep(steam, 'steam'), gog: keep(gog, 'gog') };
+  if (!data.free.length && !data.steam.length && !data.gog.length) throw new Error('offline');
+  cache.deals = { t: Date.now(), data };
+  saveSoon();
+  return data;
+}
+
+// Tags that say little about what kind of game it is
+const VAGUE_TAGS = new Set(['Free to Play', 'Singleplayer', 'Multiplayer', 'Indie', 'Early Access', 'Nudity', 'Sexual Content', 'Mature', 'Great Soundtrack',
+  'Atmospheric', 'Co-op', 'Online Co-Op', 'PvP', 'PvE', 'Massively Multiplayer', 'Controller', 'Funny', 'Classic', 'Beautiful', 'Masterpiece', 'Addictive', 'Violent', 'Gore', 'Difficult', 'Casual']);
+const PRICE_BANDS = { free: ['maxprice=free', 0, 0], u5: ['maxprice=5', 1, 500], u10: ['maxprice=10', 501, 1000], u20: ['maxprice=20', 1001, 2000] }; // [search, min cents, max cents]
+const normName = (s) => String(s || '').toLowerCase().replace(/[™®©:'’.\-–]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Remembered on disk: a game's Steam id (found by name for games from other launchers) and its tags rarely change
+async function steamIdFor(g) {
+  if (/^steam:\d+$/.test(g.id)) return g.id.slice(6);
+  if (STEAM_APP_FOR[g.id]) return STEAM_APP_FOR[g.id];
+  const ids = (cache.steamIds = cache.steamIds || {});
+  if (!(g.name in ids)) {
+    const j = await getJson(`${STEAM}/api/storesearch/?term=${encodeURIComponent(g.name)}&cc=${CC}&l=english`);
+    const hit = (j.items || []).find((x) => normName(x.name) === normName(g.name)); // only an exact name: a near miss would skew the tags
+    ids[g.name] = hit ? String(hit.id) : '';
+  }
+  return ids[g.name];
+}
+async function tagsOf(appid) {
+  const t = (cache.tags = cache.tags || {});
+  if (!t[appid] || Date.now() - t[appid].t > 30 * 86400000) {
+    const html = await getText(`${STEAM}/apphover/${appid}?l=english`);
+    t[appid] = { t: Date.now(), tags: [...html.matchAll(/class="app_tag">([^<]+)/g)].map((m) => decode(m[1]).trim()) };
+  }
+  return t[appid].tags;
+}
+async function tagIds() {
+  if (!cache.tagIds || Date.now() - cache.tagIds.t > 30 * 86400000) {
+    const list = await getJson(`${STEAM}/tagdata/populartags/english`);
+    cache.tagIds = { t: Date.now(), map: Object.fromEntries(list.map((x) => [x.name, x.tagid])) };
+  }
+  return cache.tagIds.map;
+}
+
+// One row of Steam's search results (HTML): id, name, price in cents, discount, review share and count
+function parseSearchRow(h) {
+  const id = (h.match(/data-ds-appid="(\d+)"/) || [])[1];
+  const title = (h.match(/class="title">([^<]+)/) || [])[1];
+  if (!id || !title) return null;
+  const rev = decode((h.match(/data-tooltip-html="([^"]+)"/) || [])[1] || '').match(/(\d+)% of the ([\d,]+) user reviews/);
+  return {
+    appid: id, title: decode(title), cents: Number((h.match(/data-price-final="(\d+)"/) || [])[1] || 0), discount: Math.abs(parseInt((h.match(/class="discount_pct">([^<]+)/) || [])[1], 10)) || 0,
+    pct: rev ? Number(rev[1]) : 0, reviews: rev ? Number(rev[2].replace(/,/g, '')) : 0,
+    thumb: decode((h.match(/<img src="([^"]+)"/) || [])[1] || ''), // small, but always there (newer games keep pictures in per-picture folders)
+  };
+}
+
+// The tag profile of what you play (each game counts by its share of your hours, its first tags most), then Steam's
+// best-reviewed games in the price band for your top tags. A game found under several of your tags ranks higher.
+// played: [{ id, name, secs }], most played first. owned: { appids: Set, names: Set } of everything in the library.
+async function getPicks(played, band, owned) {
+  const [q, min, max] = PRICE_BANDS[band] || PRICE_BANDS.u10;
+  const total = played.reduce((s, g) => s + g.secs, 0) || 1;
+  const weight = {}, mainGame = {}; // mainGame: the game that gave a tag most of its weight
+  await Promise.all(played.map(async (g) => {
+    let tags = [];
+    try { const id = await steamIdFor(g); if (id) tags = await tagsOf(id); } catch { return; }
+    tags.filter((t) => !VAGUE_TAGS.has(t)).slice(0, 6).forEach((t, i) => {
+      const w = (g.secs / total) / (1 + i * 0.4);
+      if (!mainGame[t] || w > mainGame[t].w) mainGame[t] = { id: g.id, w };
+      weight[t] = (weight[t] || 0) + w;
+    });
+  }));
+  const ids = await tagIds();
+  // At most two tags from any one game, so one game with lots of hours can't fill the whole list
+  const perGame = {};
+  const top = Object.entries(weight).filter(([t]) => ids[t]).sort((a, b) => b[1] - a[1])
+    .filter(([t]) => (perGame[mainGame[t].id] = (perGame[mainGame[t].id] || 0) + 1) <= 2).slice(0, 4);
+  const found = new Map();
+  await Promise.all(top.map(async ([tag, w]) => {
+    const key = `${ids[tag]}|${band}`;
+    const s = (cache.search = cache.search || {});
+    if (!s[key] || Date.now() - s[key].t > 86400000) {
+      try {
+        const j = await getJson(`${STEAM}/search/results/?query&start=0&count=100&tags=${ids[tag]}&${q}&category1=998&sort_by=Reviews_DESC&cc=${CC}&l=english&infinite=1&json=1`);
+        s[key] = { t: Date.now(), rows: j.results_html.split('<a href=').slice(1).map(parseSearchRow).filter(Boolean) };
+      } catch { if (!s[key]) return; } // offline: an older list is still better than nothing
+    }
+    for (const r of s[key].rows) {
+      if (r.cents < min || r.cents > max || owned.appids.has(r.appid) || owned.names.has(normName(r.title)) || r.reviews < 1000) continue;
+      const f = found.get(r.appid) || { ...r, because: [], score: 0 };
+      f.because.push(tag);
+      f.score += w * (r.pct / 100) ** 2 * Math.log10(r.reviews);
+      found.set(r.appid, f);
+    }
+  }));
+  saveSoon();
+  const items = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 24).map((r) => ({
+    id: `s${r.appid}`, title: r.title, url: `${STEAM}/app/${r.appid}`, image: steamImg(r.appid), fallback: r.thumb, store: 'Steam',
+    price: r.cents ? euros(r.cents) : 'Free', discount: r.discount, pct: r.pct, reviews: r.reviews, because: r.because,
+  }));
+  return { tags: top.map(([t]) => t), items };
+}
+
 // ---------- Game news ----------
 const UPDATE_RE = /\b(update|patch|hotfix|hot fix|version|changelog|release notes|maintenance|v?\d+\.\d+(\.\d+)?)\b/i;
 
@@ -262,4 +412,4 @@ async function getGameNews(games, force) {
 
 const cachedNews = () => (cache.news ? cache.news.byGame : {});
 
-module.exports = { init, getBarca, cachedBarca, getGameNews, cachedNews, COMPETITIONS };
+module.exports = { init, getBarca, cachedBarca, getScoreboards, getDeals, cachedDeals, getPicks, normName, getGameNews, cachedNews, COMPETITIONS, BARCA_ID };
