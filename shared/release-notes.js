@@ -1,5 +1,12 @@
 // What's new, shown once after Nexus is updated. Add an entry for each version you release (the key is the version in package.json).
 module.exports = {
+  '1.3.10': {
+    title: 'Tips and a photo on your Overwatch stats',
+    items: [
+      ['💡', 'Tips that tell it like it is', 'The Overwatch page now has tips from your recent games: maps to skip, heroes to swap, tilt warnings. Win a lot and they cheer you on. Lose a lot and they roast you a little.'],
+      ['🖼️', 'Your own photo', 'Next to the tips, drop in a screenshot, your setup or a rank you are proud of. Replace or remove it any time.'],
+    ],
+  },
   '1.3.9': {
     title: 'Deals, Prydwen and Barça',
     items: [

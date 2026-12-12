@@ -160,6 +160,7 @@ function renderOverwatch() {
     bestSession && `Best session: <b>${bestSession.w}-${bestSession.l}</b> on ${new Date(bestSession.start).toLocaleDateString([], { month: 'short', day: 'numeric' })}`,
     days > 0 && `Average per day played: <b>${(list.length / days).toFixed(1)}</b> games`,
   ].filter(Boolean);
+  const tips = owTips({ decided, st, todayW, todayL, afterW, afterL, first, firstW, late, lateW, worstMap });
 
   const heroOpts = OW.allHeroes().map((h) => `<option value="${esc(h)}">`).join('');
   const mapOpts = OW.mapsFor('competitive').map((h) => `<option value="${esc(h)}">`).join('');
@@ -209,6 +210,8 @@ function renderOverwatch() {
       <div class="panel"><h3>Win rate by weekday</h3>${owColumns(byDay, { max: 100 })}</div>
       <div class="panel ow-facts"><h3>Fun facts</h3>${facts.length ? facts.map((f) => `<div>${f}</div>`).join('') : '<div class="ow-empty">Log a few matches to unlock these</div>'}</div>
       <div class="panel" id="owCareer"><h3>Career <small>from the public stats site</small></h3><div class="ow-empty">Loading…</div></div>
+      <div class="panel ow-tips"><h3>Tips <small>from your recent games</small></h3>${tips.length ? tips.map((t) => `<div>💡 ${esc(t)}</div>`).join('') : '<div class="ow-empty">Log a few more matches and the tips start talking.</div>'}</div>
+      <div class="panel ow-photo" id="owPhoto"></div>
     </div>
 
     <div class="panel ow-hist">
@@ -227,6 +230,67 @@ function renderOverwatch() {
         </div>`).join('') : '<div class="ow-empty">No matches yet. Add one above after a game.</div>'}
     </div>`;
   loadOwCareer();
+  owPhotoPaint();
+}
+
+// Tips from the last 20 decided games: hype when it goes well, a bit of a roast when it doesn't. Each rule needs enough games or it stays quiet.
+function owTips({ decided, st, todayW, todayL, afterW, afterL, first, firstW, late, lateW, worstMap }) {
+  const out = [];
+  const recent = decided.slice(-20);
+  const ago = (t) => (t >= daysAgo(0) ? 'today' : t >= daysAgo(1) ? 'yesterday' : timeAgo(t));
+  if (st.cur >= 3) out.push(st.curKind === 'l' ? `${st.cur} losses in a row. The queue isn't rigged, you're just tilted. Go touch grass.` : `${st.cur} wins in a row! You're actually cooking. Don't stop now!`);
+  if (todayL >= 3 && todayL >= todayW * 2) out.push(`Today is ${todayW}-${todayL}. Close the game before it gets worse.`);
+  else if (todayW >= 3 && !todayL) out.push(`Today is ${todayW}-0. Flawless. Screenshot this.`);
+  if (recent.length >= 5) {
+    const w = recent.filter((m) => m.r === 'w').length, wr = Math.round((w / recent.length) * 100);
+    if (wr >= 60) out.push(`${wr}% over your last ${recent.length}. You're climbing, keep it up!`);
+    else if (wr <= 40) out.push(`${wr}% over your last ${recent.length}. Your teammates have noticed.`);
+  }
+  const maps = owGroup(recent, (m) => OW.mapsOf(m));
+  const badMap = maps.filter((x) => x.l >= 2 && x.l > x.w).sort((a, b) => b.l - a.l)[0];
+  if (badMap) { const lastLoss = Math.max(...recent.filter((m) => m.r === 'l' && OW.mapsOf(m).includes(badMap.key)).map((m) => m.t)); out.push(`Maybe skip ${badMap.key}: you lost on it ${ago(lastLoss)}.`); }
+  const goodMap = maps.filter((x) => x.w >= 3 && !x.l)[0];
+  if (goodMap) out.push(`${goodMap.key} is your house: ${goodMap.w}-0 lately.`);
+  const heroes = owGroup(recent, (m) => OW.heroesOf(m));
+  const cold = heroes.filter((x) => x.l >= 2 && x.l >= x.w * 2).sort((a, b) => b.l - a.l)[0];
+  if (cold) out.push(`Rough run on ${cold.key}: ${cold.l} losses in these games. Maybe swap.`);
+  const hot = heroes.filter((x) => x.w >= 3 && x.wr >= 70 && (!cold || x.key !== cold.key)).sort((a, b) => b.w - a.w)[0];
+  if (hot) out.push(`${hot.key} is working: ${hot.w} wins from ${hot.w + hot.l}. Lock them in!`);
+  if (afterL[1] >= 8 && owPct(afterL[0], afterL[1]) <= 40) out.push(`After a loss you win only ${owPct(afterL[0], afterL[1])}%. Requeueing angry isn't a strategy.`);
+  if (late.length >= 8 && first.length >= 8 && owPct(firstW, first.length) - owPct(lateW, late.length) >= 10) out.push(`You drop to ${owPct(lateW, late.length)}% after game 4 of a session. "One more" is lying to you.`);
+  if (worstMap && worstMap.wr <= 30 && (!badMap || badMap.key !== worstMap.key)) out.push(`${worstMap.key}: ${worstMap.wr}% all time. It's not the map, but also it's the map.`);
+  return out.slice(0, 6);
+}
+
+// A photo of your own on the Overwatch page. Shrunk to a JPEG so it fits in localStorage (about 5 MB per page).
+const OW_PHOTO_KEY = 'ow.photo';
+function owPhotoPaint() {
+  const box = $('#owPhoto');
+  if (!box) return;
+  let src = null; try { src = localStorage.getItem(OW_PHOTO_KEY); } catch {}
+  box.innerHTML = `<h3>Photo${src ? ` <span class="ow-photo-btns"><button class="link" data-owphoto="pick">Replace</button><button class="link" data-owphoto="clear">Remove</button></span>` : ''}</h3>
+    ${src ? `<div class="ow-photo-frame"><img src="${src}" alt="Your photo"></div>` : '<button class="ow-photo-drop" data-owphoto="pick">Drop a picture here, or click to pick one<small>A screenshot, your setup, a rank you are proud of</small></button>'}
+    <input type="file" accept="image/*" hidden>`;
+  const input = $('input[type=file]', box);
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-owphoto]'); if (!b) return;
+    if (b.dataset.owphoto === 'pick') input.click();
+    else { try { localStorage.removeItem(OW_PHOTO_KEY); } catch {} owPhotoPaint(); }
+  };
+  input.onchange = () => input.files[0] && owPhotoSave(input.files[0]);
+  box.ondragover = (e) => { e.preventDefault(); box.classList.add('drag'); };
+  box.ondragleave = () => box.classList.remove('drag');
+  box.ondrop = (e) => { e.preventDefault(); box.classList.remove('drag'); const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/')); if (f) owPhotoSave(f); };
+}
+async function owPhotoSave(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    localStorage.setItem(OW_PHOTO_KEY, c.toDataURL('image/jpeg', 0.85));
+  } catch { toast('Could not save that picture. Try a smaller one.'); }
+  owPhotoPaint();
 }
 
 async function loadOwCareer() {
