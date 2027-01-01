@@ -13,17 +13,17 @@ const BTABS = [['overview', 'Overview'], ['fixtures', 'Fixtures & results'], ['t
 async function loadBarca(force) {
   if (barcaLoading) return;
   barcaLoading = true;
-  if (force && view === 'barca') { const b = $('[data-bsync]'); if (b) b.classList.add('spin'); }
+  if (force && showing('barca')) { const b = $('[data-bsync]'); if (b) b.classList.add('spin'); }
   try {
     const d = await window.api.getBarca(!!force);
     if (d) { barca = d; barcaFailed = false; } else if (!barca) barcaFailed = true;
   } catch { if (!barca) barcaFailed = true; }
   barcaLoading = false;
-  if (view === 'barca' && !query) { render(); }
+  if (showing('barca') && !query) { render(); }
 }
 
-window.api.on('barca:updated', (d) => { barca = d; barcaFailed = false; if (view === 'barca' && !query) render(); });
-setInterval(() => { if (view === 'barca' && !document.hidden) loadBarca(false); }, 60000);
+window.api.on('barca:updated', (d) => { barca = d; barcaFailed = false; if (showing('barca') && !query) render(); });
+setInterval(() => { if (showing('barca') && !document.hidden) loadBarca(false); }, 60000);
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
 const isBarca = (t) => t && String(t.id) === BARCA_ID;
@@ -249,11 +249,11 @@ function barcaTick() {
   const up = $('[data-bupdated]');
   if (up && barca) up.textContent = `updated ${timeAgo(barca.updated)}`;
 }
-setInterval(() => { if (view === 'barca') barcaTick(); }, 1000);
+setInterval(() => { if (showing('barca')) barcaTick(); }, 1000);
 
 function initBarca() {
   content.addEventListener('click', (e) => {
-    if (view !== 'barca') return;
+    if (!showing('barca')) return;
     const t = e.target;
     const tab = t.closest('[data-btab]');
     if (tab) return setBarcaTab(tab.dataset.btab);
@@ -262,7 +262,5 @@ function initBarca() {
     const tb = t.closest('[data-btable]');
     if (tb) { barcaTable = tb.dataset.btable; return setBarcaTab('table'); }
     if (t.closest('[data-bsync]')) { barcaFailed = false; return loadBarca(true); }
-    const ext = t.closest('[data-ext]');
-    if (ext) window.api.openExternal(ext.dataset.ext);
   });
 }

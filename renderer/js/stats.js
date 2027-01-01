@@ -90,7 +90,7 @@ function statsData(forBadges = false) {
 function renderStats() {
   // Steam achievement totals come from the main process; draw now, and again if they changed
   const before = JSON.stringify(achSummary);
-  loadAchSummary().then(() => { if (view === 'stats' && JSON.stringify(achSummary) !== before) renderStats(); });
+  loadAchSummary().then(() => { if (showing('stats') && JSON.stringify(achSummary) !== before) render(); });
   const data = statsData();
   const { games, byId, sessions, perGame, totalSec, nexusSec, st, ctx, daySec } = data;
   const now = Date.now();

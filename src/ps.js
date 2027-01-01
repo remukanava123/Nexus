@@ -12,7 +12,7 @@ const path = require('path');
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 // C# 5 (what Windows PowerShell's compiler understands): no string interpolation, no ?. and no out var.
-const NATIVE = String.raw`
+const NATIVE = `${String.raw`
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Globalization;
 using System.Runtime.InteropServices; using System.Text;
 
@@ -465,7 +465,7 @@ namespace NXA {
     }
   }
 }
-`;
+`}${require('./native-devices')}`;
 
 const HASH = crypto.createHash('sha1').update(NATIVE).digest('hex').slice(0, 10);
 let dllPath = null; // <userData>/helpers/nexus-native-<hash>.dll, once it has been built

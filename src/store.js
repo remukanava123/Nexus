@@ -18,9 +18,9 @@ const DEFAULT_SETTINGS = {
   cardMeta: 'hours', coverShape: 'portrait', hoverEffect: 'lift', cardGap: 18, fontFamily: 'segoe',
   showFavStar: true, showRunningBadge: true,
   // Sidebar
-  layout: 'new', wallpaper: true, wallHover: true, wallTint: true, wallAsked: false, sidebarStyle: 'full', sidebarColors: true, navApps: true, navWeb: true, navFavorites: true, navStats: true, navBarca: true, navNews: true, navClips: true, navDeals: true, clipsFolder: '',
+  layout: 'new', wallpaper: true, wallHover: true, wallTint: true, wallAsked: false, customUi: false, uiLayout: {}, sidebarColors: true, navApps: true, navWeb: true, navFavorites: true, navStats: true, navBarca: true, navNews: true, navClips: true, navDeals: true, clipsFolder: '',
   // Home page sections
-  greeting: true, homeHero: true, homeGameOfDay: true, homeRecent: true, homeFavorites: true, homeMostPlayed: true,
+  greeting: true, homeHero: true, homeRecent: true, homeFavorites: true, homeMostPlayed: true,
   homeBacklog: true, homeGacha: true, homeGames: true, homeApps: true, homeWeb: true, rowCount: 12,
   // Library
   clickAction: 'details', defaultView: 'home', gamesSort: 'name', groupByLauncher: false, rescanOnShow: true,
@@ -29,9 +29,12 @@ const DEFAULT_SETTINGS = {
   hideOnLaunch: true, closeToTray: true, startWithWindows: false, alwaysOnTop: false, hotkey: 'Control+Alt+Space',
   launchConfetti: false, startBigScreen: false, startFullscreen: false,
   launchCover: true, launchExtraWait: 2, launchMinWidth: 1600, shellRunStartup: true, coverTips: true, coverArt: true,
+  startInTray: false, minimizeToTray: false, rememberWindow: true, settingsView: 'basic',
   lowResource: false, checkUpdates: true, checkGameUpdates: true, gachaBuilds: true,
   lifetimeHours: true, welcomeDone: false, hoverSounds: true,
   overlay: true, overlayMusic: true, overlayBars: true, overlayStats: true, owTag: '', owAutoTrack: false, overlayGames: [], overlayOpacity: 100,
+  overlayPc: true, overlayBattery: true, padWake: false,
+  overlayStyle: 'sleek', overlayKey: 'Control+Alt+O', overlayEditKey: 'Control+Alt+Shift+O',
   autoUpdate: true, returnAfterGame: true, returnFullscreen: true, gameMode: 'behind',
   // Sound & motion
   sounds: true, soundVolume: 40, ambientHum: true, bootAnimation: true, launchFade: true,
@@ -88,6 +91,8 @@ class Store {
     };
     // Someone who already uses Nexus doesn't need the welcome guide (it stays available in Settings)
     if (data && !(data.settings && 'welcomeDone' in data.settings)) this.data.settings.welcomeDone = true;
+    // "Start with Windows" used to mean "in the tray". Keep it that way for whoever had it on.
+    if (data && data.settings && data.settings.startWithWindows && !('startInTray' in data.settings)) this.data.settings.startInTray = true;
     // Nexus no longer hides itself after a launch (it steps behind instead), so the old Hide choice becomes Behind
     if (this.data.settings.gameMode === 'hide') this.data.settings.gameMode = 'behind';
     // "Hours played under covers" became the "Under each cover" choice
@@ -96,6 +101,14 @@ class Store {
       delete this.data.settings.showPlaytime;
     }
     delete this.data.launchTimes; // learned launch times are no longer used (readiness is the settled window plus the game's sound)
+    // Covers used to be taken from any site an image search came up with. Keep the ones from Steam, look the others up again.
+    if (data && !this.data.officialArt) {
+      const art = this.data.artCache || {}, lib = this.data.libCache;
+      for (const k of Object.keys(art)) if (!/^https:\/\/[^/]+\.steamstatic\.com\//.test(art[k])) delete art[k];
+      for (const it of Array.isArray(lib) ? lib : []) if (it.type === 'game' && /^https:/.test(it.cover || '') && !/^https:\/\/[^/]+\.steamstatic\.com\//.test(it.cover)) it.cover = null;
+      this.data.artMiss = {};
+    }
+    this.data.officialArt = true;
     // Older versions saved some broken cover URLs and weak screenshot lists. Start those over (favourites, custom covers etc. stay).
     if (this.data.dataVersion !== DATA_VERSION) {
       Object.assign(this.data, { artCache: {}, artMiss: {}, info: {}, iconCache: {}, iconMiss: {}, dataVersion: DATA_VERSION });
@@ -154,6 +167,8 @@ class Store {
       badgesSeen: badgesSeen || null, // null = never checked yet (the first check just records what is already unlocked)
       sessions: sessions.slice(-1500), gacha, running: this.runtime.running, now: Date.now(),
       overlayCustom: Object.keys(this.data.overlayLayouts || {}), // games whose overlay has a layout of its own
+      version: this.runtime.version || '', autostarted: !!this.runtime.autostarted, accelOff: !!this.runtime.accelOff,
+      keysTaken: this.runtime.keysTaken || {}, // { [setting]: true }: shortcuts Windows wouldn't give Nexus, as another app has them
       gameUpdates: this.runtime.gameUpdates || {}, // { id: { needs, local, remote, source } }: games with an update waiting (src/game-updates.js)
       gachaBanners: this.data.gachaBanners || {}, // { [game]: { at, version, current: [banner], next: [banner] } } (src/gacha-banners.js)
       owCatalog: this.data.owCatalog || null, // the current Overwatch heroes and maps, fetched weekly (shared/ow-data.js extend())
@@ -162,4 +177,11 @@ class Store {
 }
 
 Store.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+// Whether a value may be saved as this setting: a known one, and the same kind of thing as its default
+Store.validSetting = (key, value) => {
+  if (!Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key)) return false;
+  const def = DEFAULT_SETTINGS[key];
+  if (typeof value !== typeof def || value === null || Array.isArray(value) !== Array.isArray(def)) return false;
+  return typeof def !== 'object' || JSON.stringify(value).length < 200000;
+};
 module.exports = Store;

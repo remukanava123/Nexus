@@ -40,11 +40,12 @@ const ICON = path.join(__dirname, 'assets', 'icon.png');
 const TRAY_ICON = path.join(__dirname, 'assets', 'tray.png'); // a simpler version of the logo that stays readable at 16 px
 const SETTING_DEFAULTS = Store.DEFAULT_SETTINGS;
 
-// "Low resource mode" (Settings → Data & maintenance): no GPU acceleration, which frees the GPU process's memory.
+// "Hardware acceleration" off (Settings → Effects & speed; saved as lowResource): no GPU process, which frees its memory.
 // It has to be decided before Electron starts, so the saved setting is read straight from the file here.
+let accelOff = false;
 try {
   const saved = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'library.json'), 'utf8').replace(/^﻿/, ''));
-  if (saved && saved.settings && saved.settings.lowResource) app.disableHardwareAcceleration();
+  if (saved && saved.settings && saved.settings.lowResource) { app.disableHardwareAcceleration(); accelOff = true; }
 } catch {}
 
 let win, tray, store, tracker, overlay;
@@ -56,6 +57,7 @@ const iconCache = new Map();
 
 // Started by the desktop launcher script (Settings → "Use Nexus as my desktop"): Nexus is the Windows shell this session
 const shellActive = process.argv.includes('--shell');
+const AUTOSTARTED = process.argv.includes('--hidden'); // what the "Start with Windows" entry passes (the name is from when that always meant "in the tray")
 
 if (process.argv.includes('--restore-shell')) {
   // Emergency exit hatch, e.g. from Task Manager → Run new task:  "Nexus 1.0.0.exe" --restore-shell
@@ -77,15 +79,17 @@ function init() {
   ps.init(app.getPath('userData')).catch(() => {}); // builds the Win32 helper DLL once, so later PowerShell runs start fast
   store = new Store(app.getPath('userData'));
   if (shellActive) store.runtime.shellMode = 'shell';
+  Object.assign(store.runtime, { version: app.getVersion(), accelOff, autostarted: AUTOSTARTED && !shellActive });
   const s = store.data.settings;
   // YouTube refuses to play an embed whose page sends no Referer ("Video player configuration error"), and an app
   // loaded from a file has none. Give the trailer embeds on the Gacha page a plain https one, and nothing else.
   require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*', 'https://www.youtube.com/embed/*'] }, (details, cb) => {
     cb({ requestHeaders: { ...details.requestHeaders, Referer: 'https://nexus-launcher.app/' } });
   });
-  createWindow(process.argv.includes('--hidden'));
+  createWindow();
   createTray();
   if (!registerHotkey(s.hotkey)) registerHotkey(SETTING_DEFAULTS.hotkey);
+  store.runtime.keysTaken = currentHotkey === s.hotkey ? {} : { hotkey: true };
   registerIpc();
   if (s.startWithWindows) setLoginItem(true); // keeps the startup entry pointing at wherever the .exe lives now
 
@@ -165,10 +169,31 @@ function bringToFront() {
   setTimeout(pin, 6000);
 }
 
-function createWindow(startHidden) {
+// Where the window was last time, moved back onto a screen that exists (a monitor can be gone, or smaller now)
+const WIN_MIN = { width: 920, height: 600 };
+function savedBounds() {
+  const w = store.data.windowState;
+  if (!store.data.settings.rememberWindow || !w || ![w.x, w.y, w.width, w.height].every(Number.isFinite)) return null;
+  const a = screen.getDisplayMatching(w).workArea;
+  const width = Math.max(WIN_MIN.width, Math.min(w.width, a.width)), height = Math.max(WIN_MIN.height, Math.min(w.height, a.height));
+  return { width, height, x: Math.max(a.x, Math.min(w.x, a.x + a.width - width)), y: Math.max(a.y, Math.min(w.y, a.y + a.height - height)) };
+}
+// Fullscreen (big-screen mode, the launch cover, stepping behind a game) is never remembered, only the window underneath it
+let winStateTimer = null;
+function rememberWindow() {
+  clearTimeout(winStateTimer);
+  winStateTimer = setTimeout(() => {
+    if (!win || win.isDestroyed() || win.isFullScreen() || win.isMinimized() || !win.isVisible()) return;
+    store.data.windowState = { ...win.getNormalBounds(), maximized: win.isMaximized() };
+    store.save();
+  }, 600);
+}
+
+function createWindow() {
   const s = store.data.settings;
+  const at = savedBounds();
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 920, minHeight: 600,
+    ...(at || { width: 1280, height: 820 }), minWidth: WIN_MIN.width, minHeight: WIN_MIN.height,
     show: false,
     backgroundColor: '#0b0d12',
     titleBarStyle: 'hidden',
@@ -178,6 +203,9 @@ function createWindow(startHidden) {
     webPreferences: { preload: path.join(__dirname, 'src', 'preload.js'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' }, // lets the boot chime play
   });
   win.setMenu(null);
+  if (at) win.setBounds(at); // again: on a second monitor with another scale, the first try gets the size wrong
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, rememberWindow);
+  win.on('minimize', () => { if (store.data.settings.minimizeToTray && tray && !IS_LINUX && store.runtime.shellMode !== 'shell') win.hide(); });
   if (s.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(zoomFor(store.data.settings.uiScale)));
@@ -190,13 +218,13 @@ function createWindow(startHidden) {
       if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(frame.url)) frame.executeJavaScript(`document.documentElement.appendChild(Object.assign(document.createElement('style'), { textContent: '* { visibility: hidden !important; } video { visibility: visible !important; position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: cover !important; }' }))`).catch(() => {});
     });
   });
-  // Big-screen-on-startup means the user wants to see it, so the --hidden autostart flag doesn't apply
+  // Started with Windows: always an ordinary window (or the tray), never fullscreen. Being the desktop itself is the exception.
   win.once('ready-to-show', () => {
-    const wantsVisible = shellActive || !startHidden || s.startBigScreen || s.startFullscreen;
-    if (!wantsVisible) return;
-    if (s.startFullscreen || shellActive) win.setFullScreen(true);
+    if (at && store.data.windowState.maximized && !shellActive && !(AUTOSTARTED && s.startInTray)) win.maximize();
+    if (AUTOSTARTED && s.startInTray && !shellActive) return;
+    if (shellActive || (s.startFullscreen && !AUTOSTARTED)) win.setFullScreen(true);
     win.show();
-    if (startHidden || shellActive) bringToFront();
+    if (AUTOSTARTED || shellActive) bringToFront();
   });
   win.on('close', (e) => {
     if (app.isQuitting) return;
@@ -227,7 +255,7 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: nowPlayingLabel(), enabled: false },
     { type: 'separator' },
-    { label: 'Open Nexus', click: showWindow },
+    { label: 'Restore', click: showWindow },
     ...(store && store.runtime.shellMode === 'shell' ? [{ label: 'Windows desktop', click: openWindowsDesktop }] : []),
     { label: 'Pick a game for me', click: () => { showWindow(); win.webContents.send('navigate', 'pick'); } },
     { label: 'Rescan library', click: () => getLibrary(true).then(() => win.webContents.send('library:updated')) },
@@ -1025,7 +1053,7 @@ const RETRY_ICON = 7 * 86400000;
 const notify = () => { if (win && !win.isDestroyed()) win.webContents.send('library:updated'); };
 let fetchingArt = false;
 
-// Covers for games that have none locally: Steam's real image paths first, then Wikipedia / image search
+// Covers for games that have none locally: Steam's real image paths first, then the other official sources (info.js findCover)
 async function fetchMissingArt() {
   if (fetchingArt) return;
   fetchingArt = true;
@@ -1036,7 +1064,8 @@ async function fetchMissingArt() {
     for (const it of missing) {
       let url = it.appid && steam[it.appid] && steam[it.appid].cover;
       if (url && !(await gameInfo.verifyImage(url))) url = null;
-      if (!url) url = await gameInfo.findCover(it.name, it.appid);
+      const family = it.launch && it.launch.kind === 'uwp' ? it.launch.target.split('!')[0] : null;
+      if (!url) url = await gameInfo.findCover(it.name, { appid: it.appid, family });
       if (url) { store.data.artCache[it.name] = url; delete store.data.artMiss[it.name]; }
       else store.data.artMiss[it.name] = Date.now(); // don't hammer the web on every start
       store.save();
@@ -1173,7 +1202,7 @@ function applySetting(key, value) {
   if (key === 'startWithWindows') setLoginItem(!!value);
   if (key === 'alwaysOnTop') win.setAlwaysOnTop(!!value, 'screen-saver'); // the highest level: above the taskbar and other pop-ups
   if (key === 'uiScale') win.webContents.setZoomFactor(zoomFor(value));
-  if (/^overlay|^owTag$/.test(key) && overlay) overlay.update();
+  if (/^overlay|^owTag$|^padWake$/.test(key) && overlay) overlay.update();
   if (key === 'trackPlaytime') (value ? tracker.start() : tracker.stop());
 }
 
@@ -1329,18 +1358,34 @@ function registerIpc() {
 
   // ----- settings -----
   ipcMain.handle('setting:set', (_e, key, value) => {
-    if (!(key in SETTING_DEFAULTS) || typeof value !== typeof SETTING_DEFAULTS[key]) return store.public(); // ignore unknown keys / wrong types
-    if (Array.isArray(SETTING_DEFAULTS[key])) { if (!Array.isArray(value)) return store.public(); value = value.filter((v) => typeof v === 'string').slice(0, 500); }
+    if (!Store.validSetting(key, value) || SHORTCUTS.includes(key)) return store.public(); // ignore unknown keys / wrong types (shortcuts go through hotkey:set)
+    if (Array.isArray(value)) value = value.filter((v) => typeof v === 'string').slice(0, 500);
     store.data.settings[key] = value;
     store.save();
     applySetting(key, value);
     return store.public();
   });
 
-  ipcMain.handle('hotkey:set', (_e, accel) => {
-    const ok = typeof accel === 'string' && accel.length < 60 && registerHotkey(accel);
-    if (ok) { store.data.settings.hotkey = accel; store.save(); }
-    return { ok, prefs: store.public() };
+  // The three shortcuts that work everywhere in Windows. Returns false when another app (or another of the three) has it.
+  const SHORTCUTS = ['hotkey', 'overlayKey', 'overlayEditKey'];
+  const setShortcut = (which, accel) => {
+    if (!SHORTCUTS.includes(which) || typeof accel !== 'string' || !accel || accel.length > 60) return false;
+    if (SHORTCUTS.some((k) => k !== which && store.data.settings[k] === accel)) return false;
+    const ok = which === 'hotkey' ? registerHotkey(accel) : overlay.setKey(which, accel);
+    if (ok) { store.data.settings[which] = accel; delete store.runtime.keysTaken[which]; store.save(); createTray(); }
+    return ok;
+  };
+  ipcMain.handle('hotkey:set', (_e, accel, which = 'hotkey') => ({ ok: setShortcut(which, accel), prefs: store.public() }));
+
+  // One section of Settings back to its defaults
+  ipcMain.handle('settings:resetKeys', (_e, keys) => {
+    for (const k of Array.isArray(keys) ? keys : []) {
+      if (!(k in SETTING_DEFAULTS)) continue;
+      if (SHORTCUTS.includes(k)) setShortcut(k, SETTING_DEFAULTS[k]);
+      else if (JSON.stringify(store.data.settings[k]) !== JSON.stringify(SETTING_DEFAULTS[k])) { store.data.settings[k] = SETTING_DEFAULTS[k]; applySetting(k, SETTING_DEFAULTS[k]); }
+    }
+    store.save();
+    return store.public();
   });
 
   ipcMain.handle('settings:reset', () => {
@@ -1348,6 +1393,7 @@ function registerIpc() {
     store.save();
     for (const k of ['startWithWindows', 'alwaysOnTop', 'uiScale', 'trackPlaytime']) applySetting(k, SETTING_DEFAULTS[k]);
     registerHotkey(SETTING_DEFAULTS.hotkey);
+    overlay.registerKeys(); overlay.update();
     return store.public();
   });
 
@@ -1403,11 +1449,11 @@ function registerIpc() {
   // What a backup holds (besides the settings), and so what restoring one brings back: everything that is yours, not caches
   const BACKUP_LISTS = ['favorites', 'hidden', 'custom', 'sessions', 'matches', 'badgesSeen'];
   const BACKUP_MAPS = ['recents', 'covers', 'playtime', 'gacha', 'tags', 'manualHours', 'noAdmin', 'overlayLayout', 'overlayLayouts', 'names', 'newsSeen'];
-  ipcMain.handle('data:export', async () => {
-    const res = await dialog.showSaveDialog(win, { title: 'Export Nexus data', defaultPath: 'nexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+  ipcMain.handle('data:export', async (_e, settingsOnly) => {
+    const res = await dialog.showSaveDialog(win, { title: settingsOnly ? 'Export Nexus settings' : 'Export Nexus data', defaultPath: settingsOnly ? 'nexus-settings.json' : 'nexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (res.canceled) return false;
     const out = { nexus: 1, settings: store.data.settings };
-    for (const k of [...BACKUP_LISTS, ...BACKUP_MAPS]) if (store.data[k] !== undefined) out[k] = store.data[k];
+    if (!settingsOnly) for (const k of [...BACKUP_LISTS, ...BACKUP_MAPS]) if (store.data[k] !== undefined) out[k] = store.data[k];
     fs.writeFileSync(res.filePath, JSON.stringify(out, null, 2));
     return true;
   });
@@ -1419,12 +1465,13 @@ function registerIpc() {
     try { d = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8')); } catch { throw new Error('That file is not valid JSON.'); }
     if (!d || d.nexus !== 1) throw new Error('That is not a Nexus backup file.');
     const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-    if (isObj(d.settings)) for (const k of Object.keys(SETTING_DEFAULTS)) if (typeof d.settings[k] === typeof SETTING_DEFAULTS[k]) store.data.settings[k] = d.settings[k];
+    if (isObj(d.settings)) for (const k of Object.keys(SETTING_DEFAULTS)) if (Store.validSetting(k, d.settings[k])) store.data.settings[k] = d.settings[k];
     for (const k of BACKUP_LISTS) if (Array.isArray(d[k])) store.data[k] = d[k];
     for (const k of BACKUP_MAPS) if (isObj(d[k])) store.data[k] = d[k];
     store.save();
     for (const k of ['startWithWindows', 'alwaysOnTop', 'uiScale', 'trackPlaytime']) applySetting(k, store.data.settings[k]);
     registerHotkey(store.data.settings.hotkey);
+    overlay.registerKeys(); overlay.update();
     await getLibrary(true);
     return full();
   });
@@ -1547,7 +1594,7 @@ function registerIpc() {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
-  ipcMain.handle('app:info', () => ({ version: app.getVersion() }));
+  ipcMain.handle('app:restart', () => { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') }); app.isQuitting = true; app.quit(); });
   ipcMain.handle('lifetime:set', (_e, id, hours) => {
     const h = Math.round(Number(hours) * 10) / 10;
     store.data.manualHours = store.data.manualHours || {};
@@ -1557,12 +1604,12 @@ function registerIpc() {
   });
   ipcMain.handle('achievements:get', (_e, id) => lifetime.achievementsFor(items.find((i) => i.id === id), store, netFetch).catch(() => null));
   ipcMain.handle('achievements:summary', () => lifetime.summary(items).catch(() => []));
-  // "What's new" appears once after an update. Nexus's own notes are bundled; nothing is downloaded.
+  // The setup tour appears once after an update, whether or not the version has notes. They are bundled; nothing is downloaded.
   ipcMain.handle('whatsnew:get', (_e, force) => {
     const cur = app.getVersion(), seen = store.data.lastSeenVersion;
-    if (force) return RELEASE_NOTES[cur] ? { version: cur, from: null, ...RELEASE_NOTES[cur] } : null;
+    if (force) return { version: cur, from: null, ...RELEASE_NOTES[cur] };
     if (store.firstRun) { store.data.lastSeenVersion = cur; store.save(); return null; } // a fresh install has the welcome guide instead
-    if (seen === cur || !RELEASE_NOTES[cur]) return null;
+    if (seen === cur) return null;
     return { version: cur, from: seen || null, ...RELEASE_NOTES[cur] };
   });
   ipcMain.handle('whatsnew:seen', () => { store.data.lastSeenVersion = app.getVersion(); store.save(); return true; });

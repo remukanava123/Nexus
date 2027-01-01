@@ -1,5 +1,17 @@
 // What's new, shown once after Nexus is updated. Add an entry for each version you release (the key is the version in package.json).
 module.exports = {
+  '1.4.0': {
+    title: 'Your layout, your devices',
+    items: [
+      ['🧩', 'Put any block on any page', 'Switch on Customise the layout, press the arrows button in the sidebar, then drag blocks around, resize them from any edge or corner, remove them, or bring in others with + Add. Everything can be put back.'],
+      ['🖼️', 'Official covers only', 'Covers now come straight from Steam, Epic, the Microsoft Store and other official sources, never from fan sites. A game without one shows its own logo.'],
+      ['🔋', 'Device batteries', 'The overlay shows the battery of PlayStation and wireless Xbox controllers, and of Bluetooth headsets and mice that tell Windows theirs.'],
+      ['📈', 'PC usage in the overlay', 'How hard your processor, graphics card (NVIDIA, AMD or Intel) and memory are working.'],
+      ['🎛️', 'A sleeker overlay', 'Small and see-through by default, with shortcuts you can change. Prefer the big cards? Settings → Game overlay → Overlay look.'],
+      ['🪟', 'A window that remembers', 'Nexus opens with the size and place it had. With Windows it starts in a normal window or hidden in the tray, never fullscreen.'],
+      ['⚙️', 'Clearer Settings', 'A search box, a reset for each section, and an Advanced tab that has every option, including the Basic ones.'],
+    ],
+  },
   '1.3.10': {
     title: 'Tips and a photo on your Overwatch stats',
     items: [

@@ -1,4 +1,4 @@
-// The welcome guide (first run) and the "What's new" note (once after an update).
+// The welcome guide (first run) and the setup tour with "What's new" (once after an update).
 const onboard = document.getElementById('onboard');
 let onboardStep = 0;
 
@@ -24,7 +24,7 @@ function welcomeStep() {
       <div class="theme-grid ob-themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-swatch${k === prefs.settings.theme ? ' active' : ''}" data-ob-theme="${k}" style="--a:${t.bg};--b:${t.s1};--c:${t.s3}"><i></i><span>${t.label}</span></button>`).join('')}</div>
       ${toggleHtml('trackPlaytime', 'Count my playtime', 'Nexus notices when a game is running and keeps the hours')}
       ${toggleHtml('lifetimeHours', 'Show hours I played before Nexus', 'Read from Steam on this PC. Other launchers don’t share theirs, but you can type a number in on a game’s page')}
-      ${toggleHtml('startWithWindows', 'Start quietly when I sign in', 'Lives in the tray so playtime counts from the start')}
+      ${toggleHtml('startWithWindows', 'Start when I sign in', 'So playtime counts from the start. Opens in a normal window; Settings can start it hidden in the tray instead')}
       ${toggleHtml('checkUpdates', 'Tell me when a new version is out', 'Checks GitHub now and then. Nothing is installed without you')}
       ${hasOw ? `<div class="ob-row"><div><b>Your Overwatch BattleTag</b><small>Optional. Loads your career hours and stats (profile must be public)</small></div><input class="text-in" id="obTag" placeholder="Name#1234" value="${esc(prefs.settings.owTag || '')}" spellcheck="false" style="width:170px"></div>` : ''}`;
   } else {
@@ -54,6 +54,7 @@ async function finishWelcome() {
 }
 
 onboard.addEventListener('click', async (e) => {
+  if (setup) return setupClick(e);
   const step = e.target.closest('[data-ob]');
   const sw = e.target.closest('[data-ob-set]');
   const theme = e.target.closest('[data-ob-theme]');
@@ -78,26 +79,96 @@ function showWelcome() {
   welcomeStep();
 }
 
-// ---------- What's new ----------
-function showWhatsNew(n) {
-  onboard.hidden = false;
-  onboard.innerHTML = `<div class="ob-card wide">
-    <div class="ob-body"><small class="ob-ver">Nexus ${esc(n.version)}${n.from ? ` · updated from ${esc(n.from)}` : ''}</small><h1>${esc(n.title || 'What’s new')}</h1>
-      <div class="ob-news">${(n.items || []).map(([icon, title, text]) => `<div><span>${icon}</span><div><b>${esc(title)}</b><small>${esc(text)}</small></div></div>`).join('')}</div></div>
-    <div class="ob-foot"><button class="link-btn" data-ob-link>All releases ↗</button><div></div><button class="play-btn small" data-ob-done>Got it</button></div></div>`;
-  const done = () => { closeOnboard(); window.api.whatsNewSeen(); onboard.removeEventListener('click', onClick); askWallpaper(); };
-  const onClick = (e) => {
-    if (e.target.closest('[data-ob-done]')) done();
-    else if (e.target.closest('[data-ob-link]')) window.api.openExternal('https://github.com/remukanava123/Nexus/releases');
-  };
-  onboard.addEventListener('click', onClick);
+// ---------- The tour after an update: what's new, two pages of choices, done ----------
+// What it says about a version comes from shared/release-notes.js. Every switch is an ordinary setting and saves at once,
+// so skipping halfway keeps what you chose.
+const SETUP_STEPS = 4, SKIP_AFTER = 5; // seconds before Skip can be pressed
+let setup = null; // { n: the notes, step, wait: seconds left, timer }
+
+function setupStep(focus) {
+  const { n, step } = setup, s = prefs.settings;
+  let body;
+  if (step === 0) {
+    body = `<small class="ob-ver">Nexus ${esc(n.version)}${n.from ? ` · updated from ${esc(n.from)}` : ''}</small><h1 id="setupTitle">${esc(n.title || 'Welcome back')}</h1>
+      ${n.items ? `<div class="ob-news">${n.items.map(([icon, title, text]) => `<div><span>${icon}</span><div><b>${esc(title)}</b><small>${esc(text)}</small></div></div>`).join('')}</div>` : '<p class="ob-lead">Nexus was updated. Small fixes this time, nothing you need to learn.</p>'}
+      <p class="ob-small" style="margin-top:18px"><button class="link-btn" style="margin:0" data-su="releases">All releases ↗</button></p>`;
+  } else if (step === 1) {
+    body = `<h1 id="setupTitle">Starting up, and in your games</h1><p class="ob-lead">This is how it is set now. Change what you like.</p>
+      ${toggleHtml('startWithWindows', 'Start when I sign in', 'Always in a normal window, never fullscreen')}
+      ${s.startWithWindows ? toggleHtml('startInTray', 'Start hidden in the tray', 'No window until you click the tray icon') : ''}
+      ${toggleHtml('overlay', 'Game overlay', 'A small panel over the games you pick')}
+      ${s.overlay ? toggleHtml('overlayPc', 'PC usage in the overlay', 'Processor, graphics card and memory') + toggleHtml('overlayBattery', 'Device batteries in the overlay', 'Controllers, headsets and mice that tell this PC their battery') : ''}`;
+  } else if (step === 2) {
+    const adv = s.settingsView === 'advanced';
+    body = `<h1 id="setupTitle">How much do you want to see?</h1><p class="ob-lead">You can switch any time at the top of Settings.</p>
+      <div class="ob-picks"><button class="ob-pick${adv ? '' : ' on'}" aria-pressed="${!adv}" data-su-view="basic"><b>Basic settings</b><small>The everyday options</small></button>
+        <button class="ob-pick${adv ? ' on' : ''}" aria-pressed="${adv}" data-su-view="advanced"><b>Advanced settings</b><small>The same, plus every other option</small></button></div>
+      ${toggleHtml('customUi', 'Customise the layout', 'Adds an arrows button to the sidebar. Press it on any page to move, resize, remove or add blocks')}`;
+  } else {
+    const row = (label, value) => `<div class="ob-row"><b>${label}</b><small>${value}</small></div>`;
+    body = `<h1 id="setupTitle">All set</h1><p class="ob-lead">This is what you have now.</p>
+      ${row('When you sign in', !s.startWithWindows ? 'Nexus stays closed' : s.startInTray ? 'Starts hidden in the tray' : 'Opens in a normal window')}
+      ${row('Game overlay', !s.overlay ? 'Off' : ['On', s.overlayPc && 'PC usage', s.overlayBattery && 'device batteries'].filter(Boolean).join(', '))}
+      ${row('Settings', s.settingsView === 'advanced' ? 'Advanced' : 'Basic')}
+      ${row('Your own layout', s.customUi ? 'On: use the arrows button in the sidebar' : 'Off')}
+      <p class="ob-small" style="margin-top:18px">You can see this again from Settings → Data & maintenance.</p>`;
+  }
+  const last = step === SETUP_STEPS - 1;
+  onboard.innerHTML = `<div class="ob-card wide" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="ob-body">${body}</div>
+    <div class="ob-foot"><button class="link-btn" data-su="skip"></button><div class="ob-dots">${Array.from({ length: SETUP_STEPS }, (_x, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('')}</div>
+      <div>${step ? '<button class="btn" data-su="back">Back</button> ' : ''}<button class="play-btn small" data-su="${last ? 'finish' : 'next'}">${last ? 'Finish' : 'Next'}</button></div></div></div>`;
+  setupSkip();
+  ((focus && $(focus, onboard)) || $('.play-btn', onboard)).focus();
 }
+function setupSkip() {
+  const b = $('[data-su="skip"]', onboard);
+  b.disabled = setup.wait > 0;
+  b.textContent = setup.wait > 0 ? `Skip (${setup.wait}s)` : 'Skip';
+}
+function setupDone() {
+  clearInterval(setup.timer);
+  setup = null;
+  closeOnboard();
+  window.api.whatsNewSeen(); // not again until the next version
+  render();
+  askWallpaper();
+}
+async function setupClick(e) {
+  const sw = e.target.closest('[data-ob-set]'), pick = e.target.closest('[data-su-view]'), b = e.target.closest('[data-su]');
+  if (sw || pick) {
+    if (sw) await saveSetting(sw.dataset.obSet, !prefs.settings[sw.dataset.obSet]); else await saveSetting('settingsView', pick.dataset.suView);
+    if (setup) setupStep(sw ? `[data-ob-set="${sw.dataset.obSet}"]` : `[data-su-view="${pick.dataset.suView}"]`);
+    return;
+  }
+  const act = b && b.dataset.su;
+  if (act === 'releases') window.api.openExternal('https://github.com/remukanava123/Nexus/releases');
+  else if (act === 'skip' || act === 'finish') setupDone();
+  else if (act) { setup.step += act === 'back' ? -1 : 1; setupStep(); }
+}
+function showSetup(n) {
+  if (setup) clearInterval(setup.timer);
+  setup = { n, step: 0, wait: SKIP_AFTER, timer: setInterval(() => { setup.wait -= 1; if (setup.wait <= 0) clearInterval(setup.timer); setupSkip(); }, 1000) };
+  onboard.hidden = false;
+  setupStep();
+}
+// Keys belong to the tour while it is open: Esc is Skip (it would hide Nexus otherwise), and typing doesn't start a search
+window.addEventListener('keydown', (e) => {
+  if (!setup) return;
+  e.stopPropagation();
+  if (e.key === 'Escape') { e.preventDefault(); if (setup.wait <= 0) setupDone(); }
+  if (e.key === 'Tab') { // stay inside the card
+    const f = $$('button:not(:disabled)', onboard), i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  }
+}, true);
 
 // Called once the library is on screen
 async function startOnboarding() {
   if (!prefs.settings.welcomeDone) return showWelcome();
   const n = await window.api.whatsNew().catch(() => null);
-  if (n) showWhatsNew(n);
+  if (n) showSetup(n);
   else askWallpaper();
 }
 
@@ -118,7 +189,7 @@ function askWallpaper() {
     await saveSetting('wallAsked', true);
     if (b.dataset.wallAns === 'off') await saveSetting('wallpaper', false);
     closeOnboard();
-    if (view === 'home') render();
+    if (showing('home')) render();
   };
   onboard.addEventListener('click', onClick);
 }
@@ -142,7 +213,7 @@ function updateBannerHtml() {
 
 window.api.on('update:available', (info) => {
   updateState = info ? { ...info, phase: 'idle' } : null;
-  if (view === 'home') render();
+  if (showing('home')) render();
 });
 window.api.on('update:progress', (pct) => {
   if (!updateState) return;
@@ -150,7 +221,7 @@ window.api.on('update:progress', (pct) => {
   const el = document.getElementById('updateBanner');
   if (el) el.outerHTML = updateBannerHtml();
 });
-window.api.updateStatus().then((info) => { if (info) { updateState = { ...info, phase: 'idle' }; if (view === 'home') render(); } }).catch(() => {});
+window.api.updateStatus().then((info) => { if (info) { updateState = { ...info, phase: 'idle' }; if (showing('home')) render(); } }).catch(() => {});
 
 document.getElementById('content').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-update-now]') || !updateState) return;

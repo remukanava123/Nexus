@@ -21,7 +21,7 @@ Nexus is an Electron app: one **main process** (`main.js`, runs in the backgroun
 | `assets/` | The logo (`logo.svg`, `icon.png`, `tray.png`) and `sounds/` (the sidebar hover sounds, already trimmed and level-matched). |
 | `.github/workflows/main.yml` | Builds the Windows installer and Linux packages on GitHub: by hand from the Actions tab, or when you push a tag like `v1.3.0` (which also makes the GitHub release). |
 | `package.json` | App name, version, GitHub repo, and installer settings. Change `version` here before each release. |
-| `scripts/` | `check-version.js`, which runs before every build and checks the release notes exist for the version. |
+| `scripts/` | `check-version.js`, which runs before every build and checks the release notes exist for the version, `test-batteries.js`, which checks how device reports are read, and `test-covers.js`, which checks the rules for choosing covers (both: `npm test`). |
 | `package-lock.json` | Exact versions of the libraries. Don't edit by hand. |
 | `README.md` | The public description of Nexus for GitHub. |
 | `FOLDERS.md` | This file. |
@@ -60,6 +60,9 @@ Nexus is an Electron app: one **main process** (`main.js`, runs in the backgroun
 | `game-updates.js` | Which games have an update waiting: Steam's manifests, Battle.net's `.build.info` against Blizzard's version list, HoYoPlay's and Kuro's current versions against the installed ones. || `overwatch.js` | Overwatch career stats from the public stats site. |
 | `overlay.js`, `overlay-preload.js` | The in-game overlay window. |
 | `media.js` | Reads the currently playing song for the overlay. |
+| `pc-stats.js` | CPU, GPU and RAM use for the overlay. |
+| `batteries.js` | Batteries of controllers, headsets and mice for the overlay. One small provider for each way a device can tell its battery. |
+| `native-devices.js` | The Windows (C#) side of both: graphics card use and the device reports. |
 | `shell-mode.js` | The optional "Nexus as the Windows desktop" setting. |
 | `starter-tags.js` | Default tags suggested for new games. |
 | `linux.js` | All Linux support in one place (Steam, Heroic, Lutris, `.desktop` apps, playtime, music). |
@@ -85,7 +88,7 @@ Scripts in `renderer/js/`:
 | `stats.js` | Playtime charts and the Stats page. |
 | `advancements.js` | All the advancements (tiers, secret ones, per-game ones) and how they are drawn. |
 | `lifetime-ui.js` | Total hours and Steam achievements on a game's page. |
-| `onboarding.js` | The welcome guide (first run) and the "What's new" note (after an update). |
+| `onboarding.js` | The welcome guide (first run) and the setup tour with "What's new" (after an update). |
 | `gacha-ui.js` | The gacha helper page: game tabs, current and next banners, stamina and pity, the "good to know" info and links. |
 | `ow-ui.js` | The Overwatch match log and statistics page. |
 | `clips-ui.js` | The Clips page and the clips strip on a game's page. || `barca.js`, `news.js` | The Barça page and the news page. |
@@ -95,6 +98,8 @@ Scripts in `renderer/js/`:
 | `tags.js` | Game tags. |
 | `sound.js`, `fx-v6.js` | Sound effects and visual effects. |
 | `overlay.js` | The script for `overlay.html`. |
+| `widgets.js` | The list of every block a page is made of: name, icon, sizes, and whether it can be on more than one page. |
+| `layout-edit.js` | "Customise the layout": move, resize, remove and add the blocks of a page, and reorder the sidebar. |
 
 ## Releasing a new version
 

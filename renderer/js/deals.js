@@ -7,7 +7,7 @@ async function loadDeals(force) {
   dealsLoading = true;
   try { dealsData = (await window.api.getDeals(force)) || dealsData; } catch { /* keep what we had */ }
   dealsLoading = false;
-  if (view === 'deals') render();
+  if (showing('deals')) render();
 }
 
 // The games you have played most (real hours, so the "Hours to show" setting doesn't change the picks)
@@ -22,7 +22,7 @@ async function loadPicks(band) {
   try { r = await window.api.getPicks(dealsPlayed(), band); } catch { /* shown as "couldn't load" */ }
   dealPicksLoading = '';
   dealPicks[band] = r || { tags: [], items: [], failed: true };
-  if (view === 'deals') render();
+  if (showing('deals')) render();
 }
 
 const dealDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -68,7 +68,7 @@ function renderDeals() {
 
 function initDeals() {
   content.addEventListener('click', async (e) => {
-    if (view !== 'deals') return;
+    if (!showing('deals')) return;
     const b = e.target.closest('[data-dband]');
     if (b) { prefs = await window.api.setSetting('dealsBand', b.dataset.dband); return render(); }
     if (e.target.closest('[data-dsync]')) { dealPicks = {}; loadDeals(true); render(); }

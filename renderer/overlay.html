@@ -73,6 +73,50 @@
   .sess div { display: flex; flex-direction: column; } .sess b { font-size: 20px; font-variant-numeric: tabular-nums; } .sess span { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; opacity: .6; }
   .clock { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 14px; }
 
+  /* PC usage and device batteries */
+  .pc { display: flex; gap: 18px; }
+  .pc { white-space: nowrap; } .pc em { font-style: normal; font-weight: 400; opacity: .65; } .pc b { margin-left: 8px; } .none { opacity: .7; font-size: 12px; white-space: nowrap; }
+  .pc div { min-width: 58px; } .pc span { font-size: 10px; letter-spacing: .6px; opacity: .6; } .pc b { float: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pc u { display: block; height: 3px; margin-top: 5px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; } .pc u i { display: block; height: 100%; background: #fff; opacity: .8; transition: width .6s; }
+  .pc .hot b { color: #ffcf5c; } .pc .hot i { background: #ffcf5c; }
+  .bat { display: grid; gap: 6px; white-space: nowrap; }
+  .dev { display: flex; align-items: center; gap: 8px; } .dev svg { width: 18px; height: 18px; fill: currentColor; opacity: .85; } .dev b { font-size: 14px; font-variant-numeric: tabular-nums; } .dev span { opacity: .6; }
+  .dev.green b { color: var(--g); } .dev.amber b { color: #ffcf5c; } .dev.red b, .dev.red svg { color: var(--r); }
+  .dev .bolt { width: 11px; height: 11px; margin-left: -4px; fill: #ffcf5c; animation: charge 2.4s ease-in-out infinite; } @keyframes charge { 50% { opacity: .35; } }
+
+  /* The sleek look (Settings → Game overlay → Overlay look): the same widgets, small, colourless and see-through */
+  .sleek .w.show { opacity: calc(var(--wo, 1) * .85); }
+  .sleek .card { padding: 6px 10px; border: 0; border-radius: 9px; background: rgba(10, 12, 18, .4); font-size: 11px; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+  .sleek .music { width: 230px; height: 42px; }
+  .sleek .disc { display: none; }
+  .sleek .disc-wrap, .sleek .cover { width: 42px; height: 42px; }
+  .sleek .cover { left: 0; border: 0; border-radius: 8px; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+  .sleek .info { margin-left: 10px; gap: 2px; justify-content: center; position: relative; }
+  .sleek .title { font-size: 12px; font-weight: 600; padding-right: 48px; } .sleek .artist { font-size: 10.5px; margin: 0; padding-right: 48px; }
+  .sleek .bars { position: absolute; right: 0; top: 4px; width: 40px; height: 22px; gap: 2px; opacity: .55; }
+  .sleek .bars i { background: #fff; box-shadow: none; } .sleek .bars i:nth-child(n + 11) { display: none; }
+  .sleek .prog { height: 2px; margin-top: 3px; } .sleek .prog i { background: rgba(255, 255, 255, .75); box-shadow: none; }
+  .sleek .times { display: none; }
+  .sleek .rec { min-width: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .sleek .rec .top, .sleek .rec .meter { display: none; }
+  .sleek .rec .score { font-size: 14px; font-weight: 700; } .sleek .rec .score .D { font-size: 14px; }
+  .sleek .rec .row { margin: 0; gap: 10px; font-size: 11px; opacity: .85; } .sleek .rec .row b { font-size: 11px; }
+  .sleek .warn { margin: 0; font-size: 11px; font-weight: 500; }
+  .sleek .last { gap: 5px; } .sleek .last small { display: none; }
+  .sleek .pill { width: 8px; height: 8px; border-radius: 50%; font-size: 0; }
+  .sleek .gain { min-width: 0; } .sleek .gtop { font-size: 10px; text-transform: none; letter-spacing: 0; margin-bottom: 1px; } .sleek .gtop b { font-size: 12px; }
+  .sleek .grow { grid-template-columns: 52px 1fr auto; padding: 0; font-size: 11px; } .sleek .grow .gn { font-weight: 500; } .sleek .grow b { font-size: 11px; }
+  .sleek .ow { min-width: 0; } .sleek .ow h4, .sleek .ow .hero { display: none; }
+  .sleek .ranks { margin-bottom: 4px; } .sleek .rank { padding: 0 7px; font-size: 10px; font-weight: 500; } .sleek .stats { margin: 0; } .sleek .stats b { font-size: 12px; } .sleek .stats span { font-size: 9px; }
+  .sleek .sess { gap: 12px; } .sleek .sess div { flex-direction: row; align-items: baseline; gap: 5px; } .sleek .sess b { font-size: 12px; } .sleek .sess span { font-size: 10px; text-transform: none; letter-spacing: 0; }
+  .sleek .clock { font-size: 13px; font-weight: 600; padding: 5px 10px; }
+  .sleek .pc { gap: 14px; } .sleek .pc div { min-width: 50px; } .sleek .pc b { font-size: 11px; } .sleek .pc u { height: 2px; margin-top: 3px; }
+  .sleek .bat { gap: 3px; } .sleek .dev { gap: 6px; } .sleek .dev svg { width: 15px; height: 15px; } .sleek .dev .bolt { width: 9px; height: 9px; } .sleek .dev b { font-size: 11px; } .sleek .dev span, .sleek .none { font-size: 10px; }
+
+  /* lines that show what a dragged widget snapped to */
+  .guide { position: fixed; background: var(--a); display: none; z-index: 5; pointer-events: none; }
+  #gx { top: 0; bottom: 0; width: 1px; } #gy { left: 0; right: 0; height: 1px; }
+
   #toast { position: fixed; left: 50%; top: 60px; transform: translate(-50%, -10px); padding: 10px 22px; border-radius: 30px; background: rgba(10, 12, 18, .85); border: 1px solid var(--a); font-weight: 700; opacity: 0; transition: opacity .25s, transform .25s; }
   #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
@@ -88,6 +132,7 @@
 </style></head>
 <body>
 <div id="stage"></div>
+<div id="gx" class="guide"></div><div id="gy" class="guide"></div>
 <div id="toast"></div>
 <div id="bar"></div>
 <script src="js/overlay.js"></script>

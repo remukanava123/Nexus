@@ -9,10 +9,10 @@ let newsSnapshot = {};     // which items were new when you opened the page, so 
 async function loadNews(force) {
   if (newsLoading) return;
   newsLoading = true;
-  if (force && view === 'news') { const b = $('[data-nsync]'); if (b) b.classList.add('spin'); }
+  if (force && showing('news')) { const b = $('[data-nsync]'); if (b) b.classList.add('spin'); }
   try { setNews(await window.api.getNews(!!force)); } catch { /* offline: keep what we have */ }
   newsLoading = false;
-  if ((view === 'news' || view === 'home') && !query) render();
+  if ((showing('news') || showing('home')) && !query) render();
 }
 
 function setNews(d) {
@@ -24,10 +24,10 @@ function setNews(d) {
 
 window.api.on('news:updated', (d) => {
   setNews(d);
-  if ((view === 'news' || view === 'home') && !query) render();
+  if ((showing('news') || showing('home')) && !query) render();
   refreshDetailNews();
 });
-setInterval(() => { if (view === 'news' && !document.hidden) loadNews(true); }, 15 * 60000);
+setInterval(() => { if (showing('news') && !document.hidden) loadNews(true); }, 15 * 60000);
 
 const newsAllGames = () => items.filter((i) => i.type === 'game' && newsData && newsData.byGame[i.id] && newsData.byGame[i.id].items.length);
 // The games picked under "Choose games" (all of them until you pick some)
@@ -61,7 +61,7 @@ function renderNews() {
   }
   clearTimeout(renderNews.timer);
   renderNews.timer = setTimeout(() => {
-    if (view !== 'news') return;
+    if (!showing('news')) return;
     for (const g of games) if (newsData.fresh && newsData.fresh[g.id]) window.api.newsSeen(g.id).then(setNews);
   }, 2500);
 
@@ -143,9 +143,7 @@ function initNews() {
   };
   // (links on a game's page are opened by app.js's own click handler for #detail)
   content.addEventListener('click', (e) => {
-    if (view === 'home') { go(e); return; } // the news card on Home
-    if (view !== 'news') return;
-    if (go(e)) return;
+    if (go(e) || !showing('news')) return; // links work on every page: the news card on Home, or a block you moved
     const f = e.target.closest('[data-nfilter]');
     if (f) { newsFilter = f.dataset.nfilter; render(); return; }
     if (e.target.closest('[data-nsync]')) loadNews(true);
@@ -154,7 +152,7 @@ function initNews() {
     if (e.target.closest('[data-npicknone]')) { $$('[data-npickid]', content).forEach((c) => { c.checked = false; }); }
   });
   content.addEventListener('change', (e) => {
-    if (view !== 'news' || !e.target.matches('[data-npickid]')) return;
+    if (!showing('news') || !e.target.matches('[data-npickid]')) return;
     const ids = $$('[data-npickid]', content).filter((c) => c.checked).map((c) => c.dataset.npickid);
     if (ids.length) setNewsGames(ids);
   });

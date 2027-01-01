@@ -38,7 +38,8 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: (url) => ipcRenderer.invoke('open:external', url),
 
   setSetting: (key, value) => ipcRenderer.invoke('setting:set', key, value),
-  setHotkey: (accel) => ipcRenderer.invoke('hotkey:set', accel),
+  setHotkey: (accel, which) => ipcRenderer.invoke('hotkey:set', accel, which),
+  resetSettingKeys: (keys) => ipcRenderer.invoke('settings:resetKeys', keys),
   resetSettings: () => ipcRenderer.invoke('settings:reset'),
   gacha: (key, op, payload) => ipcRenderer.invoke('gacha:op', key, op, payload),
   gachaRefresh: () => ipcRenderer.invoke('gacha:refreshBanners'),
@@ -49,7 +50,8 @@ contextBridge.exposeInMainWorld('api', {
   setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
   setTitlebar: (color, symbolColor) => ipcRenderer.invoke('window:titlebar', color, symbolColor),
 
-  exportData: () => ipcRenderer.invoke('data:export'),
+  exportData: (settingsOnly) => ipcRenderer.invoke('data:export', settingsOnly),
+  restart: () => ipcRenderer.invoke('app:restart'),
   importData: () => ipcRenderer.invoke('data:import'),
   clearCache: () => ipcRenderer.invoke('data:clearCache'),
   resetPlaytime: () => ipcRenderer.invoke('data:resetPlaytime'),
@@ -64,7 +66,6 @@ contextBridge.exposeInMainWorld('api', {
   overlayStats: () => ipcRenderer.invoke('overlay:stats'),
   openDataFolder: () => ipcRenderer.invoke('data:openFolder'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
-  appInfo: () => ipcRenderer.invoke('app:info'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   setHours: (id, hours) => ipcRenderer.invoke('lifetime:set', id, hours),

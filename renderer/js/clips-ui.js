@@ -266,7 +266,7 @@ document.addEventListener('keydown', (e) => {
 function renderClips() {
   if (!clipsData) {
     content.innerHTML = '<h1 class="page-title">Clips</h1><div class="loading"><div class="spinner"></div>Looking for your Medal clips…</div>';
-    loadClips().then(() => { if (view === 'clips') render(); });
+    loadClips().then(() => { if (showing('clips')) render(); });
     return;
   }
   const all = clipsData.clips;
@@ -324,13 +324,13 @@ function initClips() {
     clipMenu(e.clientX, e.clientY, clipsData.clips.find((c) => c.path === card.dataset.clip));
   });
   content.addEventListener('click', (e) => {
-    if (view !== 'clips') return;
+    if (!showing('clips')) return;
     if (onClick(e)) return;
     const g = e.target.closest('[data-clipgame]');
     if (g) { clipsGame = g.dataset.clipgame; render(); return; }
-    if (e.target.closest('[data-clipsync]')) { clipsData = null; render(); loadClips(true).then(() => { if (view === 'clips') render(); }); }
+    if (e.target.closest('[data-clipsync]')) { clipsData = null; render(); loadClips(true).then(() => { if (showing('clips')) render(); }); }
   });
-  content.addEventListener('change', (e) => { if (view === 'clips' && e.target.matches('[data-cliptype]')) { clipsType = e.target.value; render(); } });
+  content.addEventListener('change', (e) => { if (showing('clips') && e.target.matches('[data-cliptype]')) { clipsType = e.target.value; render(); } });
   // hovering a clip plays it without sound
   const hover = (on) => (e) => {
     const card = e.target.closest && e.target.closest('.clip-card');

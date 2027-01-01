@@ -330,7 +330,7 @@ function advancementsHtml(list) {
 
 document.getElementById('content').addEventListener('click', (e) => {
   const chip = e.target.closest('[data-adv-cat]');
-  if (!chip || view !== 'stats') return;
+  if (!chip || !showing('stats')) return;
   advFilter = chip.dataset.advCat;
   const list = evaluateBadges(statsData(true));
   $('#advGrid').innerHTML = advGridHtml(list);

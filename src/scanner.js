@@ -84,6 +84,7 @@ async function scanSteam() {
         cover: cover || steamCdn(appid, 'library_600x900.jpg'),
         coverFallback: steamCdn(appid, 'header.jpg'),
         needsArt: !cover, // the plain CDN path misses newer games, so look up the real one
+        logo: steamArt(steamPath, appid, 'logo.png'), // shown when there is no cover at all
 
         launch: { kind: 'url', target: `steam://rungameid/${appid}` },
         location: installdir ? path.join(dir, 'common', installdir) : null,
@@ -93,14 +94,15 @@ async function scanSteam() {
   return games;
 }
 
-function steamCover(steamPath, appid) {
+const steamCover = (steamPath, appid) => steamArt(steamPath, appid, 'library_600x900.jpg');
+function steamArt(steamPath, appid, file) {
   const cache = path.join(steamPath, 'appcache', 'librarycache');
-  const candidates = [path.join(cache, appid, 'library_600x900.jpg'), path.join(cache, `${appid}_library_600x900.jpg`)];
+  const candidates = [path.join(cache, appid, file), path.join(cache, `${appid}_${file}`)];
   for (const c of candidates) if (exists(c)) return fileUrl(c);
   // Newer Steam clients put art in hashed sub-folders
   try {
     for (const sub of fs.readdirSync(path.join(cache, appid))) {
-      const p = path.join(cache, appid, sub, 'library_600x900.jpg');
+      const p = path.join(cache, appid, sub, file);
       if (exists(p)) return fileUrl(p);
     }
   } catch {}
@@ -108,11 +110,25 @@ function steamCover(steamPath, appid) {
 }
 
 // ---------- Epic ----------
+// The launcher keeps its catalogue on the PC (base64 JSON), with the official poster of everything you own
+async function epicPosters() {
+  const out = {};
+  try {
+    const raw = await fsp.readFile('C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Catalog\\catcache.bin', 'utf8');
+    for (const it of JSON.parse(Buffer.from(raw, 'base64').toString('utf8'))) {
+      const pic = (type) => (it.keyImages || []).find((k) => k.type === type && /^https:\/\//.test(k.url));
+      const img = pic('DieselGameBoxTall') || pic('OfferImageTall');
+      if (img) out[it.id] = `${img.url}?w=600&resize=1`;
+    }
+  } catch {} // not there, or changed: the games still show, and the cover search takes over
+  return out;
+}
+
 async function scanEpic() {
   const dir = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests';
   let files = [];
   try { files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.item')); } catch { return []; }
-  const games = [];
+  const games = [], posters = await epicPosters();
   for (const f of files) {
     let m;
     try { m = JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8')); } catch { continue; }
@@ -124,6 +140,7 @@ async function scanEpic() {
       type: 'game',
       source: 'epic',
       name: m.DisplayName,
+      cover: posters[m.CatalogItemId] || null,
       iconPath: exists(exe) ? exe : null,
       launch: { kind: 'url', target: `com.epicgames.launcher://apps/${key}?action=launch&silent=true` },
       location: m.InstallLocation,

@@ -85,7 +85,7 @@ function applyTheme(s) {
   // The new layout is a slim icon rail with the search folded into the title bar; "classic" keeps the old arrangement
   const fresh = s.layout !== 'classic';
   b.classList.toggle('layout-b', fresh);
-  b.classList.toggle('side-icons', fresh || s.sidebarStyle === 'icons');
+  b.classList.toggle('side-icons', fresh);
   placeTopbar(fresh);
   b.classList.toggle('wall-on', fresh && s.wallpaper !== false && !perf);
   if (typeof updateWall === 'function') updateWall();

@@ -613,10 +613,10 @@ async function gachaOp(key, op, payload) {
 async function gachaRefresh() {
   if (gachaRefreshing) return;
   gachaRefreshing = true;
-  if (view === 'gacha') render();
+  if (showing('gacha')) render();
   try { prefs = await window.api.gachaRefresh(); } catch {}
   gachaRefreshing = false;
-  if (view === 'gacha' || view === 'home') render();
+  if (showing('gacha') || showing('home')) render();
 }
 
 function initGachaUi() {
@@ -704,7 +704,7 @@ function initGachaUi() {
     const tab = t.closest('.gx-tab[data-gsel]');
     if (tab) { gachaSel = tab.dataset.gsel; return render(); }
     const chip = t.closest('.g-chip[data-gsel]'); // a card on Home: open the page on that game
-    if (chip) { gachaSel = chip.dataset.gsel; if (view === 'gacha') render(); return; } // (Home's own handler switches the page)
+    if (chip) { gachaSel = chip.dataset.gsel; if (showing('gacha')) render(); return; } // (Home's own handler switches the page)
     const b = t.closest('[data-gop]');
     if (b && b.dataset.gop === 'refreshBanners') return gachaRefresh();
     const card = b && b.closest('[data-gkey]');
@@ -773,5 +773,5 @@ function tickLive() {
     else if (kind === 'meta') el.textContent = staminaMeta(sv);
   }
   for (const el of $$('[data-since]')) el.textContent = fmtClock((now - Number(el.dataset.since)) / 1000);
-  if (resetPassed && (view === 'gacha' || view === 'home') && !query) render(); // a reset just happened: refresh the timers
+  if (resetPassed && (showing('gacha') || showing('home')) && !query) render(); // a reset just happened: refresh the timers
 }

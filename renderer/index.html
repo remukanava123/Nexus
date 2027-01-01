@@ -59,6 +59,7 @@
     <div class="sidebar-bottom">
       <button id="pickBtn" title="Spin the wheel (Ctrl+R)"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-4 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 14a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>Pick a game</button>
       <button id="bigBtn" title="Fullscreen couch mode (F11)"><svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v9h16V7z"/></svg>Big screen</button>
+      <button id="layoutBtn" hidden title="Edit the layout: drag anything anywhere"><svg viewBox="0 0 24 24"><path d="M12 2l3.5 3.5h-2.4V11h5.4V8.5L22 12l-3.5 3.5V13h-5.4v5.5h2.4L12 22l-3.5-3.5h2.4V13H5.5v2.5L2 12l3.5-3.5V11h5.4V5.5H8.5z"/></svg>Edit layout</button>
       <button id="desktopBtn" hidden title="Switch to the Windows desktop (taskbar and Start menu)"><svg viewBox="0 0 24 24"><path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 3h2v2H8v-2h2l1-3H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6z"/></svg>Windows desktop</button>
       <button id="addBtn"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>Add</button>
       <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4L10.7 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Settings</button>
@@ -88,6 +89,10 @@
   </div>
   <div id="menu" class="menu" hidden></div>
   <div id="modal" class="modal-backdrop" hidden><div class="modal" id="modalBody"></div></div>
+  <div id="layBar" class="lay-bar" hidden><button class="play-btn small" data-lay-add>+ Add</button><span>Drag a block to move it, or its edges and corners to resize it.</span>
+    <button class="btn small" data-lay-reset>Reset page</button><button class="btn small" data-lay-resetall title="All pages and the sidebar">Reset everything</button><button class="btn small" data-lay-done>Done</button></div>
+  <div id="layTag" class="lay-tag" hidden></div>
+  <div id="layStage" class="content" inert aria-hidden="true"></div>
   <div id="toast" class="toast"></div>
   <canvas id="fx" class="fx"></canvas>
 
@@ -113,6 +118,8 @@
   <script src="js/settings-ui.js"></script>
   <script src="js/onboarding.js"></script>
   <script src="js/fx-v6.js"></script>
+  <script src="js/widgets.js"></script>
+  <script src="js/layout-edit.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

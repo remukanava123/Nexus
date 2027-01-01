@@ -136,7 +136,7 @@ kbd { font: 11px "Segoe UI", sans-serif; color: var(--muted); background: var(--
   padding: 14px; text-align: center; font-weight: 600; font-size: 14px;
   background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--src) 28%, transparent), transparent 70%), linear-gradient(160deg, var(--surface-3), #10131a);
 }
-.placeholder img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5)); }
+.placeholder img { width: min(56%, 128px); height: auto; max-height: 50%; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5)); }
 .placeholder .letter { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 24px; background: var(--surface-2); color: var(--src); }
 .cover .overlay {
   position: absolute; inset: 0; display: grid; place-items: center;
@@ -339,13 +339,6 @@ body.hide-titles .game .title, body.hide-titles .game .meta { display: none; }
 .btn.glass { height: 46px; border-radius: 12px; background: rgba(255, 255, 255, .09); backdrop-filter: blur(10px); border-color: rgba(255, 255, 255, .12); }
 .btn.glass:hover { background: rgba(255, 255, 255, .16); }
 .play-btn.small { padding: 9px 18px; font-size: 14px; border-radius: 10px; }
-.gotd { display: flex; align-items: center; gap: 16px; margin-top: 26px; padding: 12px 16px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
-.gotd-art { width: 52px; height: 78px; flex: none; border-radius: 8px; overflow: hidden; background: var(--surface-3); cursor: pointer; }
-.gotd-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gotd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.gotd-main small { color: var(--accent-2); font-weight: 700; letter-spacing: 1px; font-size: 11px; }
-.gotd-main b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gotd-main span { color: var(--muted); font-size: 13px; }
 
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .page-tools { display: flex; align-items: center; gap: 12px; padding-bottom: 4px; color: var(--muted); font-size: 13px; }
@@ -547,11 +540,11 @@ body.is-big .titlebar { display: none; }
 
 /* ---------- pages ---------- */
 /* Each block fades up in turn (--i is set by playEnter()) when you switch pages */
-.anim-in :is(.hero, .greeting, .gotd, .nowplaying, .section-head, .game, .tile, .stat-card, .panel, .g-card, .g-chip, .set-section, .facts-strip, .page-title, .page-sub, .chips) {
+.anim-in :is(.hero, .greeting, .nowplaying, .section-head, .game, .tile, .stat-card, .panel, .g-card, .g-chip, .set-section, .facts-strip, .page-title, .page-sub, .chips) {
   animation: rise .5s cubic-bezier(.2, .8, .2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 28ms);
 }
-.cover img.art, .detail-cover img, .toprow-art img, .g-art img, .gotd-art img { animation: fadeIn .45s ease both; }
+.cover img.art, .detail-cover img, .toprow-art img, .g-art img { animation: fadeIn .45s ease both; }
 .detail:not([hidden]) { animation: slideUp .35s cubic-bezier(.2, .8, .2, 1); }
 .picker:not([hidden]) .picker-box { animation: pop .28s cubic-bezier(.2, .8, .2, 1); }
 .btn, .play-btn, .chip, .mini-btn, .switch { transition: transform .12s, background .15s, box-shadow .15s, color .15s, border-color .15s; }
@@ -1179,6 +1172,12 @@ body.idle *, body.idle *::before, body.idle *::after { animation-play-state: pau
 .ob-tips { display: grid; gap: 10px; font-size: 14px; margin-top: 14px; }
 kbd { padding: 2px 7px; border-radius: 6px; background: var(--surface-3); border: 1px solid var(--border); font-size: 12px; font-family: inherit; }
 .ob-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 34px 26px; }
+.ob-foot .link-btn:disabled { color: var(--muted); cursor: default; text-decoration: none; font-variant-numeric: tabular-nums; }
+.ob-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.ob-pick { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.ob-pick.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ob-pick b { display: block; font-size: 14px; }
+.ob-pick small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .ob-dots { display: flex; gap: 6px; }
 .ob-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
 .ob-dots i.on { background: var(--accent); width: 20px; border-radius: 4px; }
@@ -1697,7 +1696,7 @@ body.perf .gx-bg-art { display: none; }
 /* ---------- Smoothness and the effect switches (classes set by theme.js) ---------- */
 /* While the page is being scrolled, what is under the pointer does not react: hover lifts, shadows and glows repainting under a moving page are what makes scrolling stutter */
 body.is-scrolling .content > * { pointer-events: none; }
-body.no-enter .anim-in :is(.hero, .greeting, .gotd, .nowplaying, .section-head, .game, .tile, .stat-card, .panel, .g-card, .g-chip, .set-section, .facts-strip, .page-title, .page-sub, .chips, .b-card, .b-hero),
+body.no-enter .anim-in :is(.hero, .greeting, .nowplaying, .section-head, .game, .tile, .stat-card, .panel, .g-card, .g-chip, .set-section, .facts-strip, .page-title, .page-sub, .chips, .b-card, .b-hero),
 body.no-enter .cover img.art, body.no-enter .detail:not([hidden]) { animation: none !important; }
 body.no-navanim .sidebar svg, body.no-navanim .sidebar svg * { animation: none !important; }
 body.no-spot :is(.game, .tile, .stat-card, .g-card)::after { display: none !important; }
@@ -1742,9 +1741,6 @@ body.layout-b .detail { left: 68px; }
 .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .home-tiles .stat-card { padding: 14px; }
 .home-tiles .stat-num { font-size: 22px; }
-.home-side .gotd { margin-top: 0; flex: 1; flex-wrap: wrap; align-content: center; }
-.home-side .gotd .btn { display: none; }
-.home-side .gotd-main { flex: 1 1 130px; }
 @media (max-width: 1000px) { .home-top { grid-template-columns: 1fr; } }
 
 /* Games: bigger covers, and the quick filters sit with the launcher chips */
@@ -1895,3 +1891,58 @@ body.wall-dark .wall.shown:not(.reveal) { opacity: 0; transition: opacity .45s e
 body.wall-on .wall.reveal { opacity: 1; transition: none; -webkit-mask-image: linear-gradient(180deg, #000 calc(var(--wp) - 16%), transparent var(--wp)); mask-image: linear-gradient(180deg, #000 calc(var(--wp) - 16%), transparent var(--wp)); animation: wallReveal 2s cubic-bezier(.35,.1,.25,1) both; }
 @keyframes wallReveal { from { --wp: 0%; } to { --wp: 116%; } }
 body.no-anim .wall.reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
+
+/* ---------- Customise the layout (js/layout-edit.js) ---------- */
+/* Blocks sit on 24 columns; the script gives each one its place. Containers dissolve so their panels can go anywhere on the page. */
+.content.lay { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-auto-rows: 2px; column-gap: 14px; align-content: start; }
+.content.lay .lay-flat { display: contents; }
+.content.lay .lay-b { margin: 0 !important; min-width: 0; align-self: start; }
+.content.lay .lay-b > :first-child { margin-top: 0; }
+.content.lay .gx-bg { align-self: start; }
+.lay-edit .lay-b { position: relative; cursor: grab; touch-action: none; user-select: none; border-radius: var(--radius); outline: 1px dashed rgba(var(--accent-rgb), .45); outline-offset: 3px; }
+.lay-edit .lay-b > * { pointer-events: none; }
+.lay-off { display: none !important; }
+.lay-edit .toast { margin-bottom: 76px; } /* above the edit bar */
+.lay-edit .lay-b, .lay-edit .lay-b * { animation: none !important; } /* a block that is still sliding in can't be grabbed by its edge */
+.content.lay .panel.lay-tall { display: flex; flex-direction: column; }
+.content.lay .panel.lay-tall > .bars { flex: 1 0 170px; height: auto; }
+.lay-edit .lay-b::after { content: ""; position: absolute; inset: auto 3px 3px auto; width: 13px; height: 13px; border-right: 3px solid var(--accent); border-bottom: 3px solid var(--accent); border-radius: 0 0 8px; opacity: .8; pointer-events: none; }
+.lay-edit .lay-b > .lay-x { position: absolute; top: 6px; right: 6px; left: auto; z-index: 6; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(10, 12, 16, .85); color: #fff; font-size: 11px; line-height: 1; cursor: pointer; pointer-events: auto; }
+.lay-edit .lay-b > .lay-x:hover, .lay-edit .lay-b > .lay-x:focus-visible { background: #e5484d; }
+#layStage { position: fixed; left: -20000px; top: 0; width: 1100px; height: 800px; overflow: hidden; visibility: hidden; pointer-events: none; }
+.modal:has(#layFind) { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 60px); display: flex; flex-direction: column; }
+.modal:has(#layFind) h3 { margin-bottom: 12px; }
+.lay-list { flex: 1; min-height: 0; overflow-y: auto; margin: 4px -10px 0; padding: 0 10px; }
+.lay-list > h4 { margin: 18px 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.lay-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.lay-card { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.lay-card[hidden] { display: none; }
+.lay-card:hover:not(:disabled), .lay-card:focus-visible { border-color: var(--accent); }
+.lay-card:disabled { opacity: .5; cursor: default; }
+.lay-card small, .lay-card em { color: var(--muted); font-size: 11.5px; font-style: normal; }
+.lay-card em { color: var(--accent); margin-top: auto; }
+.lay-shot { display: grid; place-items: center; height: 104px; margin-bottom: 7px; overflow: hidden; border-radius: 8px; background: var(--bg); font-size: 34px; pointer-events: none; }
+.lay-shot > * { place-self: start; }
+.lay-edit .lay-b:hover, .lay-edit .lay-b:focus-visible { outline: 2px solid var(--accent); }
+.lay-edit .lay-b.lay-drag { outline: 2px solid var(--accent); cursor: grabbing; opacity: .75; z-index: 4; }
+.lay-edit #nav > * { cursor: grab; }
+#nav > .lay-drag { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.lay-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px; max-width: 92vw; padding: 10px 12px 10px 18px; border-radius: 14px; background: var(--surface-3); border: 1px solid var(--border); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); font-size: 13px; }
+.lay-bar[hidden], .lay-tag[hidden] { display: none; }
+.lay-bar .btn, .lay-bar .play-btn { white-space: nowrap; }
+.lay-tag { position: fixed; left: 0; top: 0; z-index: 41; padding: 4px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; pointer-events: none; }
+
+/* ---------- Settings: search, section reset, effects choice ---------- */
+.set-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.set-find { width: 240px; }
+.set-section h2 { display: flex; align-items: center; gap: 8px; }
+.set-reset { margin-left: auto; padding: 4px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; }
+.set-reset:hover, .set-reset:focus-visible { background: var(--surface-3); color: var(--text); }
+.set-reset.armed { background: #ff6b6b; color: #10131a; }
+.set-seg { display: inline-flex; gap: 3px; padding: 3px; margin-right: 8px; border-radius: 10px; background: var(--surface-3); }
+.set-seg button { padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-weight: 600; }
+.set-seg button.active { background: var(--accent); color: var(--on-accent); }
+.set-warn { margin-right: 10px; color: #ffcf5c; }
+.text-in { padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-3); color: var(--text); font: inherit; font-size: 13px; }
+.text-in::placeholder { color: var(--muted); }
+.text-in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

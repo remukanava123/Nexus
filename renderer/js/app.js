@@ -16,7 +16,7 @@ let selected = 0;
 let lastScan = Date.now();
 const iconCache = new Map();
 
-const content = $('#content');
+let content = $('#content'); // only layStage (layout-edit.js) swaps it, for as long as another page draws one of its blocks
 const search = $('#search');
 
 // Your own name for an item (right-click → Rename), else its real one. The real name stays in it.name for covers, news and tips.
@@ -39,7 +39,7 @@ function timeAgo(ts) {
   return d === 1 ? 'Yesterday' : `${d} days ago`;
 }
 
-// A number that's the same all day, so "game of the day" doesn't change on every redraw
+// A number that's the same all day, so the backlog row doesn't change on every redraw
 function daySeed() {
   let h = 0;
   for (const c of dayKey(Date.now())) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -64,7 +64,8 @@ function iconHtml(it) {
   return it.icon ? `<img src="${esc(it.icon)}" alt="" data-fallback-letter="${esc(nameOf(it)[0] || '?')}">` : letter(it);
 }
 function placeholder(it) {
-  return `<div class="placeholder">${iconHtml(it)}<span>${esc(nameOf(it))}</span></div>`;
+  const logo = it.logo || it.icon;
+  return `<div class="placeholder">${logo ? iconHtml({ ...it, icon: logo }) : letter(it)}<span>${esc(nameOf(it))}</span></div>`;
 }
 
 // The line under a cover (Settings → Appearance → "Under each cover")
@@ -156,7 +157,7 @@ function renderHome() {
   }
 
   const fresh = s.layout !== 'classic';
-  let heroHtml = '', gotdHtml = '';
+  let heroHtml = '';
   if (s.homeHero && heroItem) {
     const bg = heroItem.cover ? `style="background-image:${esc(cssUrl(heroItem.cover))}"` : '';
     const sec = totalSeconds(heroItem.id);
@@ -176,18 +177,6 @@ function renderHome() {
         </div>
       </div>`;
   }
-  if (!fresh && s.homeGameOfDay && allGames.length > 3) {
-    const pool = allGames.filter((g) => !isRunning(g.id) && Date.now() - (prefs.recents[g.id] || 0) > 3 * DAY_MS);
-    const pick = (pool.length ? pool : allGames)[daySeed() % (pool.length || allGames.length)];
-    const sec = totalSeconds(pick.id);
-    gotdHtml = `
-      <div class="gotd" style="--src: var(--${pick.source})">
-        <div class="gotd-art" data-open="${esc(pick.id)}">${pick.cover ? `<img src="${esc(pick.cover)}" alt="" data-hide-self>` : ''}</div>
-        <div class="gotd-main"><small>🎯 GAME OF THE DAY</small><b>${esc(nameOf(pick))}</b>
-          <span>${SOURCES[pick.source] || ''} · ${sec >= 60 ? playedText(pick.id, true) : 'never played'}</span></div>
-        <button class="btn" data-open="${esc(pick.id)}">Details</button><button class="play-btn small" data-launch="${esc(pick.id)}">${PLAY} Play</button>
-      </div>`;
-  }
 
   // New layout: a wide splash banner for the game you played last, then news from your games beside your last Overwatch matches
   if (fresh) {
@@ -204,7 +193,6 @@ function renderHome() {
       const strip = gachaStripHtml();
       if (strip) html += section('Gacha', strip, 'gacha');
     }
-    html += gotdHtml;
   }
 
   if (s.homeRecent && (recGames.length > 1 || fresh)) {
@@ -307,7 +295,7 @@ function homeOwHtml() {
   if (!owLoaded) {
     if (!owHomeAsked) {
       owHomeAsked = true;
-      window.api.matchesList().then((l) => { owMatches = l || []; owLoaded = true; if (view === 'home' && !query) render(); }).catch(() => {});
+      window.api.matchesList().then((l) => { owMatches = l || []; owLoaded = true; if (showing('home') && !query) render(); }).catch(() => {});
     }
     return '';
   }
@@ -470,6 +458,7 @@ function render() {
   const scroll = content.scrollTop;
   if (query.trim()) renderSearch();
   else (VIEWS[view] || renderHome)();
+  layApply(); // your own layout, if you made one for this page
   content.scrollTop = scroll;
   hydrateIcons();
   syncDetailCover();
@@ -498,6 +487,7 @@ function updateNav() {
     if (b.dataset.tip === undefined) b.dataset.tip = b.title ? '' : [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     if (b.dataset.tip) b.title = b.dataset.tip;
   });
+  layNav();
   updateNowStatus();
 }
 
@@ -718,7 +708,7 @@ function syncDetailTabs() {
 let enterTimer;
 function playEnter() {
   if (document.body.classList.contains('no-anim')) return;
-  const sel = '.hero,.greeting,.gotd,.nowplaying,.section-head,.game,.tile,.stat-card,.panel,.g-card,.g-chip,.set-section,.facts-strip,.page-title,.page-sub,.chips';
+  const sel = '.hero,.greeting,.nowplaying,.section-head,.game,.tile,.stat-card,.panel,.g-card,.g-chip,.set-section,.facts-strip,.page-title,.page-sub,.chips';
   $$(sel, content).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 22)));
   content.classList.remove('anim-in');
   void content.offsetWidth;
@@ -1386,6 +1376,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('.sidebar butto
   initSettingsUi();
   initPicker();
   initBigScreen();
+  initLayoutEdit();
   search.focus();
   // Settings first (instant) so the theme and the boot chime start right away; the library scan takes longer
   prefs = await window.api.getPrefs();
@@ -1402,6 +1393,6 @@ document.addEventListener('click', (e) => { if (e.target.closest('.sidebar butto
   startOnboarding();
   checkBadgeUnlocks();
   loadNews(false); // cached news shows straight away; fresh news follows
-  if (prefs.settings.startBigScreen) enterBig();
+  if (prefs.settings.startBigScreen && !prefs.autostarted) enterBig(); // never fullscreen when it starts with Windows
   setInterval(() => { if (document.hidden) return; tickLive(); if (big.on) bigTick(); }, 1000); // nothing to redraw while Nexus is hidden
 })();

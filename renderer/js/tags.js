@@ -48,7 +48,7 @@ async function saveTags(id, list) {
   if (lib) { items = lib.items; prefs = lib.prefs; }
   const box = $('.detail-tags', detail);
   if (box && detailId === id) box.innerHTML = tagEditorHtml(items.find((i) => i.id === id));
-  if (view === 'games') render();
+  if (showing('games')) render();
 }
 
 // Wired up once; the detail panel and the Games page are re-rendered a lot, so everything is delegated

@@ -1,9 +1,11 @@
 // The in-game overlay: a transparent full-screen, click-through window that draws widgets (music, today's competitive
-// record, last 5 games, Overwatch career, session timer, clock) wherever the user put them. Shown while a game runs, on
-// demand with Ctrl+Alt+O, and made interactive in "edit mode" so the widgets can be dragged and resized.
+// record, last 5 games, Overwatch career, PC usage, headset battery, session timer, clock) wherever the user put them.
+// Shown while a game runs, on demand with a shortcut, and made interactive in "edit mode" so the widgets can be dragged and resized.
 const path = require('path');
 const media = require('./media');
 const ps = require('./ps');
+const pcStats = require('./pc-stats');
+const batteries = require('./batteries');
 const overwatch = require('./overwatch');
 const OW = require('../shared/ow-data');
 
@@ -32,7 +34,7 @@ function createOverlay({ electron, store, runningNames, runningIds = () => [], n
 
   const cfg = () => {
     const s = store.data.settings;
-    return { music: !!s.overlayMusic, bars: !!s.overlayBars, stats: !!s.overlayStats, accent: s.accent, opacity: Number(s.overlayOpacity) || 100 };
+    return { music: !!s.overlayMusic, bars: !!s.overlayBars, stats: !!s.overlayStats, pc: !!s.overlayPc, battery: !!s.overlayBattery, accent: s.accent, opacity: Number(s.overlayOpacity) || 100, sleek: s.overlayStyle !== 'full' };
   };
   const send = (ch, d) => { if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send(ch, d); };
   const matches = () => (store.data.matches = store.data.matches || []);
@@ -127,6 +129,7 @@ function createOverlay({ electron, store, runningNames, runningIds = () => [], n
     if (lastMedia) sendNow('media', { ...lastMedia, thumb: lastThumb });
     sendNow('ow', owData);
     if (lastCover) sendNow('cover', lastCover);
+    sendNow('pc', lastPc); sendNow('battery', lastBattery);
     sendNow('edit', editing);
   }
   ipcMain.on('overlay:ready', sendAll);
@@ -243,6 +246,17 @@ if ($p -le 0) { [Console]::Out.WriteLine('X|no process') } else { [NXA.Cap]::Run
     } else if (owTimer) { clearInterval(owTimer); owTimer = null; owData = null; send('ow', null); }
   }
 
+  // ----- PC usage and batteries: each helper only runs while its widget can be seen -----
+  let pcJob = null, lastPc = null, batteryJob = null, lastBattery = null, wake = false;
+  function syncPc(want) {
+    const l = layoutFor(shownGame()), s = store.data.settings;
+    const seen = (id) => want && s[id === 'pc' ? 'overlayPc' : 'overlayBattery'] && (editing || !(l[id] && l[id].on === false)); // both are on until you switch them off
+    if (seen('pc') && !pcJob) pcJob = pcStats.startUsage((v) => { lastPc = v; send('pc', v); });
+    else if (!seen('pc') && pcJob) { pcJob.stop(); pcJob = null; lastPc = null; }
+    if (batteryJob && (!seen('battery') || wake !== !!s.padWake)) { batteryJob.stop(); batteryJob = null; lastBattery = null; }
+    if (seen('battery') && !batteryJob) { wake = !!s.padWake; batteryJob = batteries.start((v) => { lastBattery = v; send('battery', v); }, { wake }); }
+  }
+
   // ----- showing and hiding -----
   function update() {
     const s = store.data.settings;
@@ -254,6 +268,7 @@ if ($p -le 0) { [Console]::Out.WriteLine('X|no process') } else { [NXA.Cap]::Run
     if (g !== layoutGame) { layoutGame = g; send('layout', layoutFor(g)); }
     if (!s.overlay || !s.overlayMusic) stopMedia(); else if (want) startMedia();
     syncOw(names);
+    syncPc(want);
     clearTimeout(idleTimer); idleTimer = null;
     if (want) {
       const w = ensureWindow();
@@ -291,14 +306,24 @@ if ($p -le 0) { [Console]::Out.WriteLine('X|no process') } else { [NXA.Cap]::Run
     if (editing) { w.show(); w.focus(); }
   }
 
+  // The overlay's two shortcuts (Settings → Game overlay)
+  const KEYS = { overlayKey: toggle, overlayEditKey: () => setEditing(!editing) };
+  const keyNow = {};
+  function setKey(which, accel) {
+    const reg = (k) => { try { return globalShortcut.register(k, KEYS[which]); } catch { return false; } };
+    const prev = keyNow[which];
+    if (prev) globalShortcut.unregister(prev);
+    if (reg(accel)) { keyNow[which] = accel; return true; }
+    if (prev) reg(prev); // taken: keep the old one working
+    return false;
+  }
   function registerKeys() {
-    const reg = (k, fn) => { try { globalShortcut.register(k, fn); } catch {} };
-    reg('Control+Alt+O', toggle);
-    reg('Control+Alt+Shift+O', () => setEditing(!editing));
+    const taken = (store.runtime.keysTaken = store.runtime.keysTaken || {});
+    for (const which of Object.keys(KEYS)) { if (setKey(which, store.data.settings[which])) delete taken[which]; else taken[which] = true; }
   }
 
   return {
-    refresh: pushState, update, toggle, gamesChanged, registerKeys, addMatch, undoMatch, resetToday, setEditing,
+    refresh: pushState, update, toggle, gamesChanged, registerKeys, setKey, addMatch, undoMatch, resetToday, setEditing,
     // a game's own layout goes back to the default one; with no game, the default goes back to how it started
     resetLayout(gameId) {
       if (gameId) delete layouts()[gameId]; else store.data.overlayLayout = {};
@@ -306,7 +331,7 @@ if ($p -le 0) { [Console]::Out.WriteLine('X|no process') } else { [NXA.Cap]::Run
       layoutGame = shownGame(); send('layout', layoutFor(layoutGame));
     },
     stats() { const t = stateFor(); const w = t.today.filter((m) => m.r === 'w').length, l = t.today.filter((m) => m.r === 'l').length; return { game: t.game, w, l }; },
-    stop() { stopMedia(); if (owTimer) clearInterval(owTimer); if (win && !win.isDestroyed()) win.destroy(); },
+    stop() { stopMedia(); syncPc(false); if (owTimer) clearInterval(owTimer); if (win && !win.isDestroyed()) win.destroy(); },
   };
 }
 

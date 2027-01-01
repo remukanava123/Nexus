@@ -18,18 +18,42 @@ const SAMPLE_GAINS = [{ r: 'w', role: 'support', sr: 24 }, { r: 'l', role: 'supp
 const SAMPLE_OW = { name: 'Player', title: 'Data Broker', endorsement: 3, ranks: [{ role: 'support', division: 'gold', tier: 2 }, { role: 'damage', division: 'silver', tier: 4 }], games: 812, winrate: 51.3, kda: 2.9, hours: 340, heroes: [{ name: 'ana', hours: 96, winrate: 54.2, kda: 3.1 }, { name: 'lucio', hours: 50, winrate: 50, kda: 2.4 }] };
 
 // ---------- widget table ----------
+// x, y: where a widget starts in the sleek look; fy: how far down in the full look, whose cards are taller
+// One small icon per kind of device (src/batteries.js KINDS). Holes are cut out with the even-odd rule.
+const svg = (d) => `<svg viewBox="0 0 24 24" fill-rule="evenodd" aria-hidden="true"><path d="${d}"/></svg>`;
+const PAD = 'M7 6h10c2.6 0 4 1.8 4.5 4.5l.9 5c.4 2.5-2.6 3.7-4.1 1.7L16.5 15h-9l-1.8 2.2c-1.5 2-4.5.8-4.1-1.7l.9-5C3 7.8 4.4 6 7 6z';
+const DEVICE_ICONS = {
+  headset: svg('M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z'),
+  mouse: svg('M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm-1 3.5h2v4.5h-2z'),
+  // generic: a d-pad and two buttons
+  controller: svg(`${PAD}M7 8.5v1.25H5.75v1.5H7v1.25h1.5v-1.25h1.25v-1.5H8.5V8.5zM15 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0zM17.25 9a1 1 0 1 0 2 0 1 1 0 1 0-2 0z`),
+  // PS4: the big touch pad
+  ps4: svg(`${PAD}M9 7.5h6v3.5H9zM8.6 13a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0zM13 13a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0z`),
+  // PS5: taller grips, a touch pad that narrows down
+  ps5: svg('M7.5 5h9c2.3 0 4 1.5 4.7 4.3l1.5 6.2c.8 3.5-2.7 5-4.3 2.3L16.5 15h-9l-1.9 2.8c-1.6 2.7-5.1 1.2-4.3-2.3l1.5-6.2C3.5 6.5 5.2 5 7.5 5zM8 6.5h8l-1.2 4.5H9.2zM8.4 13a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0zM13.4 13a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0z'),
+  // Xbox 360: the round guide button with its ring
+  xbox360: svg(`${PAD}M9.5 9.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0zM11 9.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0z`),
+  // Xbox One and Series: an X
+  xbox: svg(`${PAD}M9.4 7.6h1.6l1 1.5 1-1.5h1.6L12.8 10l1.9 2.6h-1.6L12 11l-1.1 1.6H9.3l1.9-2.6z`),
+};
+const BOLT = '<svg class="bolt" viewBox="0 0 24 24" role="img" aria-label="charging"><path d="M13 2L5 14h5l-1 8 8-12h-5z"/></svg>';
+const onlyOw = () => /overwatch/i.test(state.game || '') || editing; // wins, losses and ranks are for Overwatch
 const W = {
-  music: { label: 'Music', x: 24, y: 24, on: true, build: () => `
+  music: { label: 'Music', x: 24, y: 24, fy: 24, on: true, build: () => `
     <div class="music"><div class="disc-wrap"><div class="disc"></div><div class="cover"></div></div>
     <div class="info"><div class="bars"></div><div class="title"></div><div class="artist"></div><div class="prog"><i></i></div><div class="times"><span class="t0">0:00</span><span class="t1">0:00</span></div></div></div>`,
     active: () => cfg.music && ((media.ok && media.title) || editing) },
-  rec: { label: "Today's record", x: 24, y: 160, on: true, build: () => '<div class="card rec"></div>', active: () => !!state.game || editing },
-  last: { label: 'Last 5 games', x: 24, y: 330, on: true, build: () => '<div class="card last"></div>', active: () => !!state.game || editing },
-  gain: { label: 'Role progress today', x: 300, y: 160, on: true, build: () => '<div class="card gain"></div>', active: () => (state.gains || []).length > 0 },
-  ow: { label: 'Overwatch career', x: 24, y: 390, on: true, build: () => '<div class="card ow"></div>', active: () => cfg.stats && (!!owData || editing) },
-  session: { label: 'Session timer', x: 24, y: 590, on: true, build: () => '<div class="card sess"></div>', active: () => !!state.session || editing },
-  clock: { label: 'Clock', x: 24, y: 660, on: false, build: () => '<div class="card clock"></div>', active: () => true },
+  pc: { label: 'PC usage', x: 24, y: 80, fy: 710, on: true, build: () => '<div class="card pc"></div>', active: () => cfg.pc && (!!pcData || editing) },
+  battery: { label: 'Device batteries', x: 330, y: 80, fx: 460, fy: 770, on: true, // a column of its own: it grows with every device
+    build: () => '<div class="card bat"></div>', active: () => cfg.battery && ((battery || []).length > 0 || editing) },
+  session: { label: 'Session timer', x: 24, y: 118, fy: 590, on: true, build: () => '<div class="card sess"></div>', active: () => !!state.session || editing },
+  clock: { label: 'Clock', x: 24, y: 152, fy: 660, on: false, build: () => '<div class="card clock"></div>', active: () => true },
+  rec: { label: "Today's record", x: 24, y: 186, fy: 160, on: true, build: () => '<div class="card rec"></div>', active: onlyOw },
+  last: { label: 'Last 5 games', x: 24, y: 222, fy: 330, on: true, build: () => '<div class="card last"></div>', active: onlyOw },
+  gain: { label: 'Role progress today', x: 24, y: 248, fx: 300, fy: 160, on: true, build: () => '<div class="card gain"></div>', active: () => onlyOw() && (editing || (state.gains || []).length > 0) },
+  ow: { label: 'Overwatch career', x: 24, y: 328, fy: 390, on: true, build: () => '<div class="card ow"></div>', active: () => cfg.stats && (!!owData || editing) },
 };
+let pcData = null, battery = null;
 const stage = $('#stage');
 for (const [id, w] of Object.entries(W)) {
   const el = document.createElement('div');
@@ -39,13 +63,21 @@ for (const [id, w] of Object.entries(W)) {
   w.el = el;
 }
 
-const getL = (id) => ({ on: W[id].on, x: W[id].x, y: W[id].y, s: 1, o: 1, ...(layout[id] || {}) });
+// A layout saved before a widget existed has no place for it: that widget starts in the bottom left corner, out of the others' way
+const NEWER = { pc: 110, battery: 70 };
+function getL(id) {
+  const w = W[id], late = NEWER[id] && Object.keys(layout).length && !layout[id];
+  const x = !cfg.sleek && w.fx ? w.fx : w.x, y = late ? innerHeight - NEWER[id] : cfg.sleek ? w.y : w.fy;
+  return { on: w.on, x, y, s: 1, o: 1, ...(layout[id] || {}) };
+}
 
 function place() {
   document.documentElement.style.setProperty('--a', cfg.accent || '#7c5cff');
   document.body.style.opacity = String((cfg.opacity || 100) / 100);
+  document.body.classList.toggle('sleek', !!cfg.sleek);
   for (const [id, w] of Object.entries(W)) {
     const l = getL(id);
+    if (id === 'battery') l.y = Math.min(l.y, innerHeight - w.el.offsetHeight * l.s - 10); // near the bottom it grows upwards
     w.el.style.transform = `translate(${l.x}px, ${l.y}px) scale(${l.s})`;
     w.el.style.setProperty('--wo', l.o);
     w.el.classList.toggle('off', !l.on);
@@ -113,7 +145,7 @@ function frame(t) {
     if (live) { const x = (i / Math.max(1, N - 1)) * (bands.length - 1), j = Math.floor(x), f = x - j; v = Math.min(1, ((bands[j] || 0) * (1 - f) + (bands[j + 1] || 0) * f) * 1.25); }
     else v = m.playing ? 0.25 + 0.5 * Math.abs(Math.sin(t / 260 + i * 0.7)) * Math.abs(Math.sin(t / 900 + i)) : 0;
     level[i] += (v - level[i]) * 0.4;
-    barEls[i].style.height = `${Math.max(3, level[i] * 44)}px`;
+    barEls[i].style.height = `${Math.max(cfg.sleek ? 2 : 3, level[i] * (cfg.sleek ? 22 : 44))}px`;
   }
 }
 requestAnimationFrame(frame);
@@ -173,12 +205,28 @@ function paintTime() {
   const s = editing && !state.session ? SAMPLE_STATE : state;
   const el = $('.sess', W.session.el);
   const ms = s.session ? Date.now() - s.session : 0;
-  el.innerHTML = `<div><b>${hms(ms)}</b><span>this session</span></div><div><b>${(s.all || 0)}</b><span>games today</span></div>`;
+  el.innerHTML = `<div><b>${hms(ms)}</b><span>this session</span></div>${/overwatch/i.test(s.game || '') ? `<div><b>${(s.all || 0)}</b><span>games today</span></div>` : ''}`;
   $('.clock', W.clock.el).textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 setInterval(paintTime, 1000);
 
-function paintAll() { paintMusic(); paintRecord(); paintGain(); paintOw(); paintTime(); place(); }
+// ---------- PC usage and batteries (src/pc-stats.js, src/batteries.js): real readings only, also while editing ----------
+function paintPc() {
+  const p = pcData;
+  if (!p) { $('.pc', W.pc.el).innerHTML = '<span class="none">Reading your PC…</span>'; return; }
+  $('.pc', W.pc.el).innerHTML = [['CPU', p.cpu, `${p.cpu}%`], ['GPU', p.gpu, `${p.gpu}%`], ['RAM', p.ram, `${p.usedGb.toFixed(1)} / ${p.totalGb} GB <em>(${p.ram}%)</em>`]].filter(([, v]) => v != null)
+    .map(([n, v, text]) => `<div class="${v >= 90 ? 'hot' : ''}"><span>${n}</span><b>${text}</b><u><i style="width:${Number(v)}%"></i></u></div>`).join('');
+}
+const LEVEL_COLOUR = { empty: 'red', low: 'red', medium: 'amber', full: 'green' }; // Xbox controllers have no percentage
+function paintBattery() {
+  const list = battery || [];
+  $('.bat', W.battery.el).innerHTML = list.map((d) => {
+    const colour = d.pct == null ? LEVEL_COLOUR[d.level] : d.pct > 50 ? 'green' : d.pct > 20 ? 'amber' : 'red';
+    return `<div class="dev ${colour}">${DEVICE_ICONS[d.kind] || DEVICE_ICONS.controller}<b>${d.pct == null ? esc(d.level[0].toUpperCase() + d.level.slice(1)) : `${Number(d.pct)}%`}</b>${d.charging ? BOLT : ''}<span>${esc(d.name)}</span></div>`;
+  }).join('') || `<span class="none">${battery ? 'No device is reporting its battery' : 'Looking for devices…'}</span>`;
+}
+
+function paintAll() { paintMusic(); paintRecord(); paintGain(); paintOw(); paintTime(); paintPc(); paintBattery(); place(); }
 
 // ---------- messages from Nexus ----------
 window.ov.on('cfg', (c) => { cfg = c; paintAll(); });
@@ -187,6 +235,8 @@ window.ov.on('state', (s) => { state = s; paintRecord(); paintGain(); paintTime(
 window.ov.on('media', (m) => { if (m.thumb !== undefined) { thumb = m.thumb; if (!thumb) coverUrl = ''; } media = m; paintMusic(); place(); });
 window.ov.on('cover', (u) => { coverUrl = u; paintMusic(); });
 window.ov.on('ow', (p) => { owData = p; paintOw(); place(); });
+window.ov.on('pc', (p) => { const was = !!pcData; pcData = p; paintPc(); if (was !== !!p) place(); });
+window.ov.on('battery', (b) => { battery = b; paintBattery(); place(); }); // [device], or null while nobody has looked yet
 let editFor = ''; // the game whose own layout is being edited ('' = the layout for every game)
 window.ov.on('editFor', (n) => { editFor = n || ''; renderBar(); });
 window.ov.on('edit', (on) => { editing = !!on; document.body.classList.toggle('edit', editing); if (!editing) selected = ''; paintAll(); });
@@ -198,6 +248,19 @@ const save = () => { clearTimeout(saveT); saveT = setTimeout(() => window.ov.sav
 const setL = (id, patch) => { layout[id] = { ...getL(id), ...patch }; place(); save(); };
 
 let drag = null;
+// Snaps a dragged widget's edge or middle to the screen (24 px margin, middle) and to the other widgets. Alt: no snapping.
+function snapTo(id, axis, at, free) {
+  const guide = $(axis === 'x' ? '#gx' : '#gy'), full = axis === 'x' ? innerWidth : innerHeight;
+  const sizeOf = (k) => (axis === 'x' ? W[k].el.offsetWidth : W[k].el.offsetHeight) * getL(k).s;
+  const size = sizeOf(id), lines = [24, full / 2, full - 24];
+  for (const k of Object.keys(W)) if (k !== id && getL(k).on) { const p = getL(k)[axis]; lines.push(p, p + sizeOf(k)); if (axis === 'y') lines.push(p + sizeOf(k) + 8 , p - 8); }
+  let best = null;
+  if (!free) for (const line of lines) for (const off of [0, size / 2, size]) { const d = Math.abs(at + off - line); if (d <= 8 && (!best || d < best.d)) best = { d, at: line - off, line }; }
+  guide.style.display = best ? 'block' : 'none';
+  if (best) guide.style[axis === 'x' ? 'left' : 'top'] = `${best.line}px`;
+  return best || { at };
+}
+const noGuides = () => { for (const g of ['#gx', '#gy']) $(g).style.display = 'none'; };
 stage.addEventListener('pointerdown', (e) => {
   if (!editing) return;
   const el = e.target.closest('.w');
@@ -211,11 +274,13 @@ stage.addEventListener('pointerdown', (e) => {
 stage.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const l = getL(drag.id);
-  const x = Math.min(innerWidth - 40, Math.max(-100, e.clientX - drag.dx)), y = Math.min(innerHeight - 40, Math.max(-20, e.clientY - drag.dy));
+  let x = Math.min(innerWidth - 40, Math.max(-100, e.clientX - drag.dx)), y = Math.min(innerHeight - 40, Math.max(-20, e.clientY - drag.dy));
+  const sx = snapTo(drag.id, 'x', x, e.altKey), sy = snapTo(drag.id, 'y', y, e.altKey);
+  x = sx.at; y = sy.at;
   W[drag.id].el.style.transform = `translate(${x}px, ${y}px) scale(${l.s})`;
   drag.x = x; drag.y = y;
 });
-stage.addEventListener('pointerup', () => { if (drag && drag.x != null) setL(drag.id, { x: Math.round(drag.x), y: Math.round(drag.y) }); drag = null; });
+stage.addEventListener('pointerup', () => { noGuides(); if (drag && drag.x != null) setL(drag.id, { x: Math.round(drag.x), y: Math.round(drag.y) }); drag = null; });
 stage.addEventListener('wheel', (e) => {
   if (!editing) return;
   const el = e.target.closest('.w');
@@ -237,7 +302,7 @@ function renderBar() {
     ${sel ? `<label>Size <input type="range" data-s min="0.4" max="3" step="0.05" value="${sel.s}"></label><label>Opacity <input type="range" data-o min="0.1" max="1" step="0.05" value="${sel.o}"></label>` : ''}
     <span class="hint"><b>${editFor ? `Layout for ${esc(editFor)}` : 'Layout for every game'}</b></span>
     <button data-reset>Reset layout</button><button class="primary" data-done>Done</button>
-    <span class="hint">Drag a widget to move it, scroll over it to resize. Esc or Done to finish.</span>`;
+    <span class="hint">Drag a widget to move it: it snaps to the edges and to the others (hold Alt to place it freely). Scroll over it to resize. Esc or Done to finish.</span>`;
 }
 $('#bar').addEventListener('input', (e) => {
   const t = e.target;

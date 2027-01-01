@@ -94,7 +94,7 @@ function renderOverwatch() {
   OW.extend(prefs.owCatalog); // heroes and maps newer than this version of Nexus
   if (!owLoaded) {
     content.innerHTML = '<h1 class="page-title">Overwatch</h1><div class="loading"><div class="spinner"></div>Loading your matches…</div>';
-    window.api.matchesList().then((l) => { owMatches = l || []; owLoaded = true; if (view === 'overwatch') renderOverwatch(); });
+    window.api.matchesList().then((l) => { owMatches = l || []; owLoaded = true; if (showing('overwatch')) render(); });
     return;
   }
   const list = owFiltered();
@@ -334,7 +334,7 @@ async function owSetHeroes(picker, heroes) {
   await window.api.matchesUpdate(key, patch);
   const m = owMatches.find((x) => x.id === key);
   if (m) Object.assign(m, patch, { hero: heroes[0] || '' });
-  renderOverwatch();
+  render();
 }
 function owRefreshHeroList() { const dl = $('#owHeroesNew', content); if (dl) dl.innerHTML = owHeroOpts(owLastRole, owLastMode); }
 const owPickedOf = (picker) => $$('.ow-hchip', picker).map((c) => c.firstChild.textContent);
@@ -353,7 +353,7 @@ async function owSetMaps(picker, maps) {
   await window.api.matchesUpdate(key, { maps });
   const m = owMatches.find((x) => x.id === key);
   if (m) Object.assign(m, { maps, map: maps[0] || '' });
-  renderOverwatch();
+  render();
 }
 
 // The mode of the form changed: the roles, heroes and map box follow it
@@ -372,13 +372,13 @@ const owTyped = (input) => input.value.split(/\s*,\s*/).filter(Boolean);
 function initOverwatchUi() {
   // Picking a name from the list adds it straight away; Enter or a comma adds what you typed
   content.addEventListener('input', (e) => {
-    const mp = view === 'overwatch' && e.target.closest('[data-owmappick]');
+    const mp = showing('overwatch') && e.target.closest('[data-owmappick]');
     if (mp && e.target.matches('input')) {
       const v = e.target.value;
       if (v.trim().replace(/,$/, '') && (e.inputType === 'insertReplacementText' || !e.inputType || OW.mapsFor('stadium').includes(v) || /,\s*$/.test(v))) owSetMaps(mp, [...owPickedOf(mp), ...owTyped(e.target)]);
       return;
     }
-    const picker = view === 'overwatch' && e.target.closest('[data-owpick]');
+    const picker = showing('overwatch') && e.target.closest('[data-owpick]');
     if (!picker || !e.target.matches('input')) return;
     const v = e.target.value;
     if (e.inputType === 'insertReplacementText' || !e.inputType || (OW.roleOf(v) && OW.allHeroes().includes(v)) || /,\s*$/.test(v)) {
@@ -386,13 +386,13 @@ function initOverwatchUi() {
     }
   });
   content.addEventListener('keydown', (e) => {
-    const mp = view === 'overwatch' && e.target.closest('[data-owmappick]');
+    const mp = showing('overwatch') && e.target.closest('[data-owmappick]');
     if (mp && e.target.matches('input')) {
       if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); owSetMaps(mp, [...owPickedOf(mp), ...owTyped(e.target)]); }
       if (e.key === 'Backspace' && !e.target.value) { const list = owPickedOf(mp); if (list.length) { e.preventDefault(); owSetMaps(mp, list.slice(0, -1)); } }
       return;
     }
-    const picker = view === 'overwatch' && e.target.closest('[data-owpick]');
+    const picker = showing('overwatch') && e.target.closest('[data-owpick]');
     if (!picker || !e.target.matches('input')) return;
     if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); owSetHeroes(picker, [...owPickedOf(picker), ...owTyped(e.target)]); }
     if (e.key === 'Backspace' && !e.target.value) { const list = owPickedOf(picker); if (list.length) { e.preventDefault(); owSetHeroes(picker, list.slice(0, -1)); } }
@@ -400,14 +400,14 @@ function initOverwatchUi() {
   window.api.on('matches:updated', async () => {
     owMatches = (await window.api.matchesList()) || [];
     owLoaded = true;
-    if (view === 'overwatch' && !query && !(document.activeElement && content.contains(document.activeElement) && document.activeElement.matches('input'))) renderOverwatch();
+    if (showing('overwatch') && !query && !(document.activeElement && content.contains(document.activeElement) && document.activeElement.matches('input'))) render();
   });
   content.addEventListener('change', async (e) => {
-    if (view !== 'overwatch') return;
+    if (!showing('overwatch')) return;
     const t = e.target;
-    if (t.matches('[data-owperiod]')) { owPeriod = t.value; return renderOverwatch(); }
-    if (t.matches('[data-owrole]')) { owRole = t.value; return renderOverwatch(); }
-    if (t.matches('[data-owmode]')) { owMode = t.value; return renderOverwatch(); }
+    if (t.matches('[data-owperiod]')) { owPeriod = t.value; return render(); }
+    if (t.matches('[data-owrole]')) { owRole = t.value; return render(); }
+    if (t.matches('[data-owmode]')) { owMode = t.value; return render(); }
     if (t.matches('[data-owf="mode"]')) {
       owLastMode = t.value;
       if (owLastMode === 'stadium' && owLastRole === 'open') owLastRole = ''; // no open queue in Stadium
@@ -434,11 +434,11 @@ function initOverwatchUi() {
       if (key === 'map') patch.maps = [t.value];
       await window.api.matchesUpdate(row.dataset.owid, patch);
       if (m) Object.assign(m, key === 'sr' ? { sr: t.value === '' ? null : Number(t.value) } : patch);
-      if (['r', 'map', 'sr', 'role', 'mode'].includes(key)) renderOverwatch();
+      if (['r', 'map', 'sr', 'role', 'mode'].includes(key)) render();
     }
   });
   content.addEventListener('click', async (e) => {
-    if (view !== 'overwatch') return;
+    if (!showing('overwatch')) return;
     const un = e.target.closest('[data-owunpick]');
     if (un) { const picker = un.closest('[data-owpick]'); return owSetHeroes(picker, owPickedOf(picker).filter((h) => h !== un.dataset.owunpick)); }
     const unmap = e.target.closest('[data-owunmap]');
@@ -455,14 +455,14 @@ function initOverwatchUi() {
       owNewHeroes = [];
       owNewMaps = [];
       owMatches = (await window.api.matchesList()) || [];
-      renderOverwatch();
+      render();
       return;
     }
     const del = e.target.closest('[data-owdel]');
     if (del) {
       await window.api.matchesDelete(del.closest('[data-owid]').dataset.owid);
       owMatches = owMatches.filter((m) => m.id !== del.closest('[data-owid]').dataset.owid);
-      renderOverwatch();
+      render();
     }
   });
 }
